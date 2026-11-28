@@ -13,7 +13,7 @@ import ajanlar
 import ofis_sahne
 from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
 
-RAPORLAR = ["pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik"]
+RAPORLAR = ajanlar.RAPORLAR
 DURUM_ADI = {"normal": "Normal", "dikkat": "Dikkat", "alarm": "Alarm", "veri yok": "Veri yok"}
 GOSTER = 4          # kartta en fazla bu kadar bulgu, kalanı açılır listede
 

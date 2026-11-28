@@ -10,6 +10,7 @@ from pathlib import Path
 
 import streamlit.components.v1 as components
 
+import ajanlar
 from ortak import DURUM_RENK, PALET, SONUK, YAZI, ZEMIN
 
 SABLON = Path(__file__).with_name("ofis_sahne.html")
@@ -22,9 +23,10 @@ def veri(ekip):
         "ajanlar": [{
             "kod": a.kod, "ad": a.ad, "oda": a.oda, "ikon": a.ikon, "durum": a.durum,
             "kpi_ad": a.kpi_ad, "kpi_deger": a.kpi_deger, "kpi_not": a.kpi_not,
-            "veri_tarihi": a.veri_tarihi,
+            "veri_tarihi": a.veri_tarihi, "gorev": a.gorev, "gorev_sonuc": a.gorev_sonuc,
             "bulgular": [{"durum": b.durum, "metin": b.metin} for b in a.bulgular],
         } for a in ekip],
+        "mudur": {"gorev": "Akşam özeti (18:30)", "gorev_sonuc": ajanlar.mudur_sonucu(ekip)},
     }
 
 

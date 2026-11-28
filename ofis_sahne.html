@@ -35,6 +35,11 @@
   li::before { content: ""; position: absolute; left: 0; top: 11px; width: 8px; height: 8px;
     border-radius: 50%; background: var(--r); }
   li b { color: #232b37; }
+  .gorev { margin-top: 10px; padding: 8px 10px; background: #f4f5f2; border: 1px solid #e1e4e8;
+    border-radius: 10px; font-size: 12.5px; color: #5f6978; }
+  .gorev span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+    font-weight: 700; color: #6b7585; }
+  .gorev b { display: block; margin-top: 3px; color: #232b37; font-weight: 600; }
   @media (max-width: 640px) {
     .kap { flex-direction: column; gap: 8px; }
     .sahne { flex: 0 0 44%; }
@@ -140,6 +145,17 @@ class Kisi {
     this.yer = this.mudur ? "ayakta" : "koltuk";
     this.hal = this.mudur ? "dur" : "otur"; this.sure = rastgele(1, this.a.durum === "alarm" ? 3 : 8);
     this.rota = []; this.adim = Math.random() * 6; this.bak = [0, -1]; this.hedefYer = null;
+    // Görev döngüsü: masada (müdür toplantı odasında) "çalışıyor", bitince sonucu söyler
+    this.calisiyor = false; this.gorevSure = 0; this.gorevToplam = 1;
+    this.gorevSaati = 2 + i * 2.2 + rastgele(0, 1.5);
+  }
+  gorevBaslat() {
+    this.calisiyor = true; this.gorevToplam = this.gorevSure = rastgele(4.5, 6.5);
+  }
+  gorevBitir() {
+    this.calisiyor = false; this.gorevSaati = rastgele(28, 45);
+    if (this.a.gorev_sonuc) balon = { k: this, metin: kisa("✓ " + this.a.gorev_sonuc, 70), sure: 6.5, gorev: true };
+    if (this.hal === "otur") this.sure = Math.max(this.sure, rastgele(3, 6));
   }
   get yuruyor() { return this.rota.length > 0; }
   git(hedef, yerAdi, uc = []) {      // uc: hedef düğümden sonraki ara noktalar (kapı gibi)
@@ -188,6 +204,16 @@ class Kisi {
     else { this.bak = [0.4, -1]; this.sure = rastgele(3.5, 6); }
   }
   guncelle(dt) {
+    if (this.calisiyor) {
+      this.gorevSure -= dt; this.adim += dt * 3;
+      if (this.gorevSure <= 0) this.gorevBitir();
+      return;
+    }
+    if (!this.yuruyor) {
+      this.gorevSaati -= dt;
+      const yerinde = this.hal === "otur" || (this.mudur && this.yer === "toplanti");
+      if (this.gorevSaati <= 0 && yerinde && !(balon && balon.gorev)) { this.gorevBaslat(); return; }
+    }
     if (this.yuruyor) {
       const [tx, ty] = this.rota[0], dx = tx - this.x, dy = ty - this.y, m = Math.hypot(dx, dy);
       const hiz = 1.55 * dt;
@@ -224,7 +250,7 @@ function insan(k, t) {
   }
   const govde = taban - (otur ? 2 : 19);
   // kollar (arkada kalan)
-  const kol = otur ? Math.sin(t * 14 + k.i) * 1.2 : -sallan * 4;
+  const kol = otur ? Math.sin(t * (k.calisiyor ? 30 : 14) + k.i) * (k.calisiyor ? 2 : 1.2) : -sallan * 4;
   g.strokeStyle = koyu; g.lineCap = "round"; g.lineWidth = 4.2;
   g.beginPath(); g.moveTo(sx + 7 * ayna, govde - 19); g.lineTo(sx + (8.5 + kol * 0.4) * ayna, govde - 6 + (otur ? -4 : 0)); g.stroke();
   // gövde
@@ -369,6 +395,7 @@ function zeminVeDuvar(t) {
 // ---------------------------------------------------------------- sahne kurulumu
 const kisiler = V.ajanlar.map((a, i) => new Kisi(a, i));
 const MUDUR = { kod: "mudur", ad: "Üretim Müdürü", oda: "Toplantı odası", ikon: "🧑‍💼",
+  gorev: (V.mudur || {}).gorev, gorev_sonuc: (V.mudur || {}).gorev_sonuc,
   durum: V.ajanlar.some(a => a.durum === "alarm") ? "alarm" : V.ajanlar.some(a => a.durum === "dikkat") ? "dikkat" : "normal" };
 kisiler.push(new Kisi(MUDUR, kisiler.length));
 
@@ -426,7 +453,8 @@ SABIT.push([6.95, () => { for (let k = 0; k < 3; k++) kutu(0.62, 6.45 + k * 0.7,
 let balon = null, balonSaati = 3;
 function kisa(m, n = 54) { return m.length > n ? m.slice(0, n - 1) + "…" : m; }
 function yeniBalon() {
-  const adaylar = kisiler.filter(k => !k.yuruyor && !k.mudur);
+  if (balon && balon.gorev) return;
+  const adaylar = kisiler.filter(k => !k.yuruyor && !k.mudur && !k.calisiyor);
   if (!adaylar.length) return;
   const k = adaylar[Math.floor(Math.random() * adaylar.length)];
   const kotu = (k.a.bulgular || []).filter(b => b.durum !== "normal").sort((a, b) => SIRA[b.durum] - SIRA[a.durum]);
@@ -453,6 +481,8 @@ function panelCiz(k) {
       <div class="nt">${kac(a.kpi_not)}</div><ul>` +
       (bl.map(b => `<li style="--r:${R[b.durum] || V.sonuk}">${kac(b.metin)}</li>`).join("") || "<li>Rapor bulunamadı.</li>") + "</ul>";
   }
+  if (a.gorev) ic = `<div class="gorev"><span>⚙ Görev</span>${kac(a.gorev)}${a.gorev_sonuc ?
+    `<b>${kac(a.gorev_sonuc)}</b>` : ""}</div>` + ic;
   document.getElementById("panel").innerHTML =
     `<div class="tabela" style="background:${r}">${kac(a.oda)}<span>${a.veri_tarihi ? "veri: " + kac(a.veri_tarihi) : ""}</span></div>
      <div class="ic"><div class="kim"><div class="av">${a.ikon}</div><div><div class="ad">${kac(a.ad)}</div>
@@ -500,6 +530,16 @@ function etiketler(t) {
       g.fillStyle = "#fff"; g.font = `800 ${kucuk ? 8 : 9}px system-ui, sans-serif`; g.textAlign = "center";
       g.fillText(d === "alarm" ? "!" : "?", x, ust + 3.2);
     }
+    if (k.calisiyor) {                                   // "çalışıyor" rozeti + ilerleme
+      const yazi = kucuk ? "⚙" : "⚙ çalışıyor";
+      g.font = `600 ${kucuk ? 10 : 11}px 'Source Sans Pro', system-ui, sans-serif`; g.textAlign = "left";
+      const w = g.measureText(yazi).width + 14, bx = x + 10, by = ust - 9;
+      g.fillStyle = "#232b37"; g.beginPath(); g.roundRect(bx, by, w, 18, 9); g.fill();
+      g.fillStyle = "#fff"; g.fillText(yazi, bx + 7, by + 12.5);
+      const oran = 1 - k.gorevSure / k.gorevToplam;
+      g.fillStyle = "#e1e4e8"; g.fillRect(bx + 6, by + 20, w - 12, 3);
+      g.fillStyle = P[0]; g.fillRect(bx + 6, by + 20, (w - 12) * oran, 3);
+    }
     const ad = k.mudur ? "Müdür" : k.a.ad;
     g.font = "600 11px 'Source Sans Pro', system-ui, sans-serif"; g.textAlign = "center";
     const w = g.measureText(ad).width + 10, ty = k.ekranTaban[1] + 5;
@@ -517,7 +557,7 @@ function etiketler(t) {
     const w = Math.min(g.measureText(balon.metin).width + 16, cv.width / dpr - 12);
     let bx = Math.max(6, Math.min(x - w / 2, cv.width / dpr - w - 6)), by = y - 13 * olcek - (kucuk ? 38 : 46);
     if (by < 30) by = 30;
-    const r = R[balon.k.a.durum] || V.sonuk;
+    const r = balon.gorev ? "#232b37" : (R[balon.k.a.durum] || V.sonuk);
     g.globalAlpha = Math.min(1, balon.sure * 2);
     g.fillStyle = "#fff"; g.strokeStyle = r; g.lineWidth = 1.5;
     g.beginPath(); g.roundRect(bx, by, w, 22, 8); g.fill(); g.stroke();
