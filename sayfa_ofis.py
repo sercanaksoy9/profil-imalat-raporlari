@@ -1,0 +1,164 @@
+"""Sanal Ofis: her bölümün agent'ı bir odada oturur.
+
+Agentlar (ajanlar.py) kendi raporlarının son kaydını önceki dönemle kıyaslar;
+burada her biri bir oda kartı olarak çizilir: durum lambası (normal / dikkat /
+alarm), ana KPI ve bulgular. Toplantı odası günün gündemini toplar.
+"""
+import html
+
+import pandas as pd
+import streamlit as st
+
+import ajanlar
+from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
+
+RAPORLAR = ["pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik"]
+DURUM_ADI = {"normal": "Normal", "dikkat": "Dikkat", "alarm": "Alarm", "veri yok": "Veri yok"}
+GOSTER = 4          # kartta en fazla bu kadar bulgu, kalanı açılır listede
+
+st.title("🏢 Sanal Ofis")
+st.caption("Her bölümün sanal sorumlusu kendi raporunun son kaydını önceki dönemle kıyaslar: "
+           "günlük raporlarda önceki 30 gün, aylık raporlarda önceki 3 ay. Eşikler ajanlar.py'de.")
+
+tablolar, son_degisme = {}, 0
+for anahtar in RAPORLAR:
+    v = rapor_verisi(anahtar)
+    tablolar[anahtar] = v[0] if v else None
+    son_degisme = max(son_degisme, v[2] if v else 0)
+ekip = ajanlar.ofis(tablolar)
+
+r = DURUM_RENK
+CSS = f"""
+<style>
+.st-key-ofis_kat {{ background-color: {ZEMIN};
+  background-image: linear-gradient(#e6e8e3 1px, transparent 1px),
+                    linear-gradient(90deg, #e6e8e3 1px, transparent 1px);
+  background-size: 28px 28px; border: 1px solid #dfe2dc; border-radius: 16px;
+  padding: 18px 18px 8px 18px; }}
+[class*="st-key-oda_"] {{ background: #fdfdfc; border: 1px solid #dde1e6; border-radius: 14px;
+  padding: 0 14px 6px 14px; box-shadow: 0 1px 0 #e6e8e3; height: 100%; gap: .3rem; }}
+.oda-tabela {{ margin: 0 -14px 10px -14px; padding: 6px 14px; border-radius: 14px 14px 0 0;
+  font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: #fff; display: flex; justify-content: space-between; align-items: center; }}
+.oda-tabela .tarih {{ font-weight: 500; letter-spacing: .02em; text-transform: none; opacity: .92; }}
+.masa {{ display: flex; align-items: center; gap: 12px; }}
+.avatar {{ position: relative; width: 54px; height: 54px; flex: 0 0 54px; border-radius: 50%;
+  background: #eef1f5; display: grid; place-items: center; font-size: 1.75rem;
+  border: 2px solid #dde1e6; }}
+.lamba {{ position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px;
+  border-radius: 50%; border: 3px solid #fdfdfc; }}
+.lamba.alarm {{ animation: nabiz 1.4s ease-in-out infinite; }}
+@keyframes nabiz {{ 0%,100% {{ box-shadow: 0 0 0 0 {r['alarm']}88; }}
+  50% {{ box-shadow: 0 0 0 7px {r['alarm']}00; }} }}
+.kimlik .ad {{ font-weight: 700; color: #232b37; font-size: 1rem; line-height: 1.2; }}
+.cip {{ display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px;
+  font-size: .72rem; font-weight: 700; }}
+.kpi {{ margin: 10px 0 2px 0; }}
+.kpi .etiket {{ font-size: .68rem; text-transform: uppercase; letter-spacing: .07em;
+  color: #6b7585; font-weight: 600; }}
+.kpi .deger {{ font-size: 1.9rem; font-weight: 800; color: #232b37; line-height: 1.15; }}
+.kpi .not {{ font-size: .78rem; color: #5f6978; }}
+.bulgular {{ list-style: none; padding: 0; margin: 8px 0 12px 0; }}
+.bulgular li {{ position: relative; padding: 4px 0 4px 16px; font-size: .84rem; color: {YAZI};
+  border-top: 1px dashed #e6e8e3; line-height: 1.35; }}
+.bulgular li::before {{ content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--r); }}
+.mudur {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin-bottom: 14px; }}
+.sayac {{ flex: 1 1 120px; background: #fdfdfc; border: 1px solid #dde1e6; border-radius: 12px;
+  padding: 10px 14px; border-left: 4px solid var(--r); }}
+.sayac .n {{ font-size: 1.7rem; font-weight: 800; color: #232b37; line-height: 1.1; }}
+.sayac .e {{ font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #6b7585;
+  font-weight: 600; }}
+.gundem {{ list-style: none; padding: 0; margin: 4px 0; }}
+.gundem li {{ padding: 6px 0; border-top: 1px dashed #e6e8e3; font-size: .84rem; color: {YAZI}; }}
+.gundem b {{ color: #232b37; }}
+@media (max-width: 640px) {{
+  .st-key-ofis_kat {{ padding: 10px 8px 4px 8px; background-size: 22px 22px; }}
+  .kpi .deger {{ font-size: 1.5rem; }}
+}}
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+e = html.escape
+
+
+def _cip(durum):
+    return (f'<span class="cip" style="background:{r[durum]}22;color:{r[durum]};'
+            f'border:1px solid {r[durum]}66">{DURUM_ADI[durum]}</span>')
+
+
+def _bulgu_li(b):
+    return f'<li style="--r:{r.get(b.durum, SONUK)}">{e(b.metin)}</li>'
+
+
+def _sirali(bulgular):
+    return sorted(bulgular, key=lambda b: -ajanlar.DURUMLAR.index(b.durum))
+
+
+def oda_ciz(a):
+    with st.container(key=f"oda_{a.kod}"):
+        bulgular = _sirali(a.bulgular)
+        ust = "".join(_bulgu_li(b) for b in bulgular[:GOSTER])
+        st.markdown(
+            f'<div class="oda-tabela" style="background:{r[a.durum]}">{e(a.oda)}'
+            f'<span class="tarih">veri: {e(a.veri_tarihi or "–")}</span></div>'
+            f'<div class="masa"><div class="avatar">{a.ikon}'
+            f'<span class="lamba {a.durum}" style="background:{r[a.durum]}"></span></div>'
+            f'<div class="kimlik"><div class="ad">{e(a.ad)}</div>{_cip(a.durum)}</div></div>'
+            f'<div class="kpi"><div class="etiket">{e(a.kpi_ad)}</div>'
+            f'<div class="deger">{e(a.kpi_deger)}</div><div class="not">{e(a.kpi_not)}</div></div>'
+            + (f'<ul class="bulgular">{ust}</ul>' if ust else
+               '<p style="color:#6b7585;font-size:.84rem">Rapor bulunamadı.</p>'),
+            unsafe_allow_html=True)
+        if len(bulgular) > GOSTER:
+            with st.expander(f"+{len(bulgular) - GOSTER} bulgu daha"):
+                st.markdown('<ul class="bulgular">' + "".join(_bulgu_li(b) for b in bulgular[GOSTER:])
+                            + "</ul>", unsafe_allow_html=True)
+        st.page_link(a.sayfa, label="Raporu aç", icon="➡️")
+
+
+def toplanti_odasi(ekip):
+    gundem = [(a, b) for a in ekip for b in a.bulgular if b.durum in ("alarm", "dikkat")]
+    gundem.sort(key=lambda x: -ajanlar.DURUMLAR.index(x[1].durum))
+    durum = "alarm" if any(b.durum == "alarm" for _, b in gundem) else \
+        "dikkat" if gundem else "normal"
+    with st.container(key="oda_toplanti"):
+        satirlar = "".join(
+            f'<li><span style="color:{r[b.durum]}">●</span> <b>{e(a.oda)}:</b> {e(b.metin)}</li>'
+            for a, b in gundem[:6]) or "<li>Bugün gündemde sapma yok. 👍</li>"
+        st.markdown(
+            f'<div class="oda-tabela" style="background:{YAZI}">Toplantı odası'
+            f'<span class="tarih">{len(gundem)} madde</span></div>'
+            f'<div class="masa"><div class="avatar">🧑‍💼<span class="lamba {durum}" '
+            f'style="background:{r[durum]}"></span></div><div class="kimlik">'
+            f'<div class="ad">Günün gündemi</div>{_cip(durum)}</div></div>'
+            f'<ul class="gundem">{satirlar}</ul>', unsafe_allow_html=True)
+        if len(gundem) > 6:
+            with st.expander(f"+{len(gundem) - 6} madde daha"):
+                st.markdown('<ul class="gundem">' + "".join(
+                    f'<li><span style="color:{r[b.durum]}">●</span> <b>{e(a.oda)}:</b> {e(b.metin)}</li>'
+                    for a, b in gundem[6:]) + "</ul>", unsafe_allow_html=True)
+        with st.expander("Özeti metin olarak al"):
+            st.code(ajanlar.gunluk_ozet(ekip), language=None)
+
+
+# Müdür masası: sayaçlar
+sayim = pd.Series([a.durum for a in ekip]).value_counts()
+st.markdown(
+    '<div class="mudur">' + "".join(
+        f'<div class="sayac" style="--r:{r[d]}"><div class="n">{int(sayim.get(d, 0))}</div>'
+        f'<div class="e">{DURUM_ADI[d]}</div></div>' for d in ("alarm", "dikkat", "normal"))
+    + f'<div class="sayac" style="--r:{SONUK}"><div class="n" style="font-size:1rem;padding-top:6px">'
+      f'{tarih_saat(son_degisme) if son_degisme else "–"}</div><div class="e">son veri güncellemesi</div></div>'
+    + "</div>", unsafe_allow_html=True)
+
+with st.container(key="ofis_kat"):
+    odalar = ekip + [None]          # son hücre: toplantı odası
+    for i in range(0, len(odalar), 3):
+        for kolon, a in zip(st.columns(3, gap="medium"), odalar[i:i + 3]):
+            with kolon:
+                if a is not None:
+                    oda_ciz(a)
+                else:
+                    toplanti_odasi(ekip)

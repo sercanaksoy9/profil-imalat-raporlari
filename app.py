@@ -30,6 +30,7 @@ klasor_izle()
 
 # Raporlar (başlıklar): yenisi eklendikçe bu listeye bir satır gelir
 SAYFALAR = [
+    st.Page("sayfa_ofis.py", title="Sanal Ofis", icon="🏢", url_path="sanal-ofis"),
     st.Page("sayfa_pres_uretim.py", title="Pres Üretim Raporu", icon="🏭",
             url_path="pres-uretim-2026", default=True),
     st.Page("sayfa_fire.py", title="Toplam Fire 2026", icon="♻️", url_path="toplam-fire-2026"),
@@ -45,7 +46,7 @@ SAYFALAR = [
 secili = st.navigation(SAYFALAR, position="sidebar")
 
 # Telefonda üst menü yan panele saklanıyor; onun yerine kaydırılabilir kısa menü
-KISA_AD = ["Pres", "Fire", "Aylık", "Enerji", "Toz Boya", "İK", "Kalıp"]
+KISA_AD = ["Ofis", "Pres", "Fire", "Aylık", "Enerji", "Toz Boya", "İK", "Kalıp"]
 with st.container(key="mobil_menu", horizontal=True):
     for s, ad in zip(SAYFALAR, KISA_AD):
         st.page_link(s, label=ad, icon=s.icon)
