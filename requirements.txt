@@ -4,3 +4,4 @@ pyarrow
 openpyxl
 altair
 python-calamine
+reportlab

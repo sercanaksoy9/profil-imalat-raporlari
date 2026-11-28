@@ -11,6 +11,7 @@ import streamlit as st
 
 import ajanlar
 import ofis_sahne
+import tutanak
 from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
 
 RAPORLAR = ajanlar.RAPORLAR
@@ -156,6 +157,31 @@ st.markdown(
 
 # Canlı ofis: yürüyen agentlar (alarmdaki toplantı odasına gider); karaktere tıklayınca ayrıntı
 ofis_sahne.ciz(ekip)
+
+
+# Günlük değerlendirme toplantısı tutanağı (akşam 18:30 özetiyle aynı içerik)
+@st.cache_data(show_spinner=False)
+def _tutanak_pdf(anahtar, _t):
+    return tutanak.pdf(_t, DURUM_RENK)
+
+
+tt = tutanak.olustur(ekip)
+tt_metin = tutanak.metin(tt)
+with st.container(border=True, key="tutanak"):
+    sol, sag = st.columns([3, 1], vertical_alignment="center")
+    sol.markdown(f"#### 📝 Günlük değerlendirme toplantısı · {tt['tarih']:%d.%m.%Y} {tt['saat']}")
+    sol.caption(f"Katılımcılar: {len(tt['katilimcilar'])} agent + müdür · {tt['sayim']['alarm']} alarm, "
+                f"{tt['sayim']['dikkat']} dikkat · {len(tt['aksiyonlar'])} aksiyon")
+    sag.download_button("📄 Tutanağı indir (PDF)", data=_tutanak_pdf(tt_metin, tt),
+                        file_name=f"toplanti_tutanagi_{tt['tarih']:%Y%m%d}.pdf", mime="application/pdf",
+                        width="stretch")
+    if tt["aksiyonlar"]:
+        st.dataframe(pd.DataFrame([{
+            "Öncelik": ("🔴 " if a["oncelik"] == "Yüksek" else "🟡 ") + a["oncelik"],
+            "Aksiyon": a["aksiyon"], "Sorumlu": a["sorumlu"], "Termin": a["termin"].strftime("%d.%m.%Y"),
+        } for a in tt["aksiyonlar"]]), hide_index=True, width="stretch")
+    with st.expander("Tutanağın tamamı"):
+        st.markdown(tt_metin.replace("\n", "  \n"))
 st.markdown("#### Odalar")
 
 with st.container(key="ofis_kat"):
