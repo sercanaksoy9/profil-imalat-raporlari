@@ -25,8 +25,11 @@ def veri(ekip):
             "kpi_ad": a.kpi_ad, "kpi_deger": a.kpi_deger, "kpi_not": a.kpi_not,
             "veri_tarihi": a.veri_tarihi, "gorev": a.gorev, "gorev_sonuc": a.gorev_sonuc,
             "bulgular": [{"durum": b.durum, "metin": b.metin} for b in a.bulgular],
+            "ek": a.ek, "yillik": a.yillik,
         } for a in ekip],
         "mudur": {"gorev": "Akşam özeti (18:30)", "gorev_sonuc": ajanlar.mudur_sonucu(ekip)},
+        "cayci": {"gorev": "Ekibi motive etmek: çay servisi, olumlu gelişmeleri duyurmak",
+                  "sozler": ajanlar.cayci_sozleri(ekip)},
     }
 
 

@@ -60,6 +60,8 @@ CSS = f"""
   color: #6b7585; font-weight: 600; }}
 .kpi .deger {{ font-size: 1.9rem; font-weight: 800; color: #232b37; line-height: 1.15; }}
 .kpi .not {{ font-size: .78rem; color: #5f6978; }}
+.kpi.ek {{ margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e6e8e3; }}
+.kpi.ek .deger {{ font-size: 1.25rem; }}
 .bulgular {{ list-style: none; padding: 0; margin: 8px 0 12px 0; }}
 .bulgular li {{ position: relative; padding: 4px 0 4px 16px; font-size: .84rem; color: {YAZI};
   border-top: 1px dashed #e6e8e3; line-height: 1.35; }}
@@ -110,6 +112,9 @@ def oda_ciz(a):
             f'<div class="kimlik"><div class="ad">{e(a.ad)}</div>{_cip(a.durum)}</div></div>'
             f'<div class="kpi"><div class="etiket">{e(a.kpi_ad)}</div>'
             f'<div class="deger">{e(a.kpi_deger)}</div><div class="not">{e(a.kpi_not)}</div></div>'
+            + "".join(f'<div class="kpi ek"><div class="etiket">{e(k["ad"])}</div>'
+                      f'<div class="deger">{e(k["deger"])}</div><div class="not">{e(k["not"])}</div></div>'
+                      for k in a.ek)
             + (f'<ul class="bulgular">{ust}</ul>' if ust else
                '<p style="color:#6b7585;font-size:.84rem">Rapor bulunamadı.</p>'),
             unsafe_allow_html=True)
