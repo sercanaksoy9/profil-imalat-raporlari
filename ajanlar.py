@@ -31,9 +31,18 @@ ESIK = {
     "enerji_ton":    {"dikkat": 10, "alarm": 25, "tur": "%", "yon": +1},
     "boya_kg":       {"dikkat": 10, "alarm": 25, "tur": "%", "yon": -1},
     "boya_kg_saat":  {"dikkat": 10, "alarm": 20, "tur": "%", "yon": -1},
+    "boya_g_m2":     {"dikkat": 10, "alarm": 25, "tur": "%", "yon": +1},
+    "ay_tahmini":    {"dikkat": 5, "alarm": 15, "tur": "%", "yon": -1},
 }
+# Mutlak sınırlar
+PRES_FIRE_UST = 0.22          # günlük pres firesi bunu geçerse alarm
+PRES_BAYAT_GUN = 2            # pres bu kadar gün kayıtsızsa uyarı
+KALIP_MIN_KG = 500            # kalıp sıralamasında en az brüt kg (son 30 gün)
+# Planlama: aylık pres üretim hedefi (ton, testere). None: hedef yok,
+# tahmin önceki 3 ayın ortalamasıyla kıyaslanır.
+PLAN_HEDEF_TON = None
 # Fiziksel olarak inanılmaz değerler: veri girişi hatası şüphesi
-SUPHELI = {"hat_kwh_ton": 650, "kg_saat_kat": 2.5}
+SUPHELI = {"hat_kwh_ton": 650, "kg_saat_kat": 2.5, "enerji_kat": 1.8}
 # Günlük raporda bu kadar günden eski son kayıt "dikkat" (Pazar + bayram payı)
 BAYAT_GUN = 3
 
@@ -58,6 +67,8 @@ class AjanRaporu:
     kpi_deger: str = "–"
     kpi_not: str = ""
     veri_tarihi: str = ""
+    gorev: str = ""           # agent'ın düzenli görevi
+    gorev_sonuc: str = ""     # görevin kısa sonucu (ofiste konuşma balonu)
     bulgular: list = field(default_factory=list)
 
     @property
@@ -124,8 +135,10 @@ def _pres_toplam(d):
 
 # --------------------------------------------------------------------- agentlar
 def pres_ajani(gunluk, bugun):
+    """Görev: her gün 18:00 senkronundan sonra son günün özeti. Fire %22'yi
+    geçerse alarm, bir pres 2 gün kayıtsız kalırsa uyarı."""
     r = AjanRaporu("pres", "Pres Şefi", "Pres Holü", "👷", "sayfa_pres_uretim.py",
-                   kpi_ad="Son gün fire")
+                   kpi_ad="Son gün fire", gorev="Günlük pres özeti (18:00)")
     if gunluk is None or gunluk.empty:
         return r
     d = gunluk[gunluk["hammadde"].fillna(0) > 0]
@@ -135,18 +148,30 @@ def pres_ajani(gunluk, bugun):
     onceki = _pres_toplam(d[(d["tarih"] < son) & (d["tarih"] >= son - pd.Timedelta(days=30))])
     r.kpi_deger = _yuzde(gun["fire"])
     r.kpi_not = f"30 gün ort. {_yuzde(onceki['fire'])} · {_s(gun['test'])} kg testere"
+    gs = d[d["tarih"] == son]
+    durus = gs["durus_dk"].sum()
+    r.ekle("normal", f"{_gun(son)} özeti: hammadde {_s(gun['ham'])} kg, testere {_s(gun['test'])} kg, "
+                     f"fire {_yuzde(gun['fire'])}, {_s(gun['kg_saat'])} kg/saat, duruş {_s(durus)} dk "
+                     f"({', '.join(sorted(gs['pres'].astype(str)))}).")
+    r.gorev_sonuc = (f"{_gun(son)[:5]}: {_s(gun['test'] / 1000, 1)} ton testere, fire {_yuzde(gun['fire'])}, "
+                     f"{_s(gun['kg_saat'])} kg/saat")
 
     for pres, p in d.groupby("pres"):
         p_son = p["tarih"].max()
         g = _pres_toplam(p[p["tarih"] == p_son])
         o = _pres_toplam(p[(p["tarih"] < p_son) & (p["tarih"] >= p_son - pd.Timedelta(days=30))])
-        yas = (bugun - p_son).days
-        if yas > BAYAT_GUN:
-            r.ekle("dikkat", f'{pres} pres: son kayıt {_gun(p_son)}, {yas} gündür veri yok.')
+        # Kayıtsız iş günü: son kayıttan sonra bugüne kadar (bugün hariç, Pazar hariç)
+        yas = _is_gunu(p_son + pd.Timedelta(days=1), bugun - pd.Timedelta(days=1)) if bugun > p_son else 0
+        if yas >= PRES_BAYAT_GUN:
+            r.ekle("dikkat", f'{pres} pres {yas} iş günüdür kayıtsız (son kayıt {_gun(p_son)}).')
             continue
-        durum, sapma = degerlendir("pres_fire", g["fire"], o["fire"])
-        r.ekle(durum, f'{pres} fire {_yuzde(g["fire"])} ({_gun(p_son)}), 30 gün ort. '
-                      f'{_yuzde(o["fire"])} → {sapma}.')
+        if g["fire"] is not None and g["fire"] > PRES_FIRE_UST:
+            r.ekle("alarm", f'{pres} fire {_yuzde(g["fire"])} ({_gun(p_son)}): %{_s(PRES_FIRE_UST * 100)} '
+                            f'sınırının üstünde, 30 gün ort. {_yuzde(o["fire"])}.')
+        else:
+            durum, sapma = degerlendir("pres_fire", g["fire"], o["fire"])
+            r.ekle(durum, f'{pres} fire {_yuzde(g["fire"])} ({_gun(p_son)}), 30 gün ort. '
+                          f'{_yuzde(o["fire"])} → {sapma}.')
         durum, sapma = degerlendir("pres_kg_saat", g["kg_saat"], o["kg_saat"])
         r.ekle(durum, f'{pres} hız {_s(g["kg_saat"])} kg/saat, 30 gün ort. '
                       f'{_s(o["kg_saat"])} → {sapma}.')
@@ -161,9 +186,29 @@ def pres_ajani(gunluk, bugun):
     return r
 
 
-def fire_ajani(fire, bugun):
+def kalip_fire_ilk3(baskilar, gun=30):
+    """Son `gun` günde fireyi en çok artıran kalıplar: kalıbın fire kg'ı ile
+    dönem ortalama oranında olması gereken fire arasındaki fark (kg)."""
+    if baskilar is None or baskilar.empty:
+        return None, []
+    b = baskilar[baskilar["kalip"].notna() & (baskilar["brut_kg"] > 0)]
+    if b.empty:
+        return None, []
+    son = b["tarih"].max()
+    b = b[b["tarih"] > son - pd.Timedelta(days=gun)]
+    oran = b["fire_kg"].sum() / b["brut_kg"].sum()
+    k = b.groupby("kalip").agg(brut=("brut_kg", "sum"), fire=("fire_kg", "sum")).reset_index()
+    k = k[k["brut"] >= KALIP_MIN_KG]
+    k["oran"] = k["fire"] / k["brut"]
+    k["fazla"] = k["fire"] - k["brut"] * oran
+    return (son, oran), k[k["fazla"] > 0].nlargest(3, "fazla").to_dict("records")
+
+
+def fire_ajani(fire, bugun, baskilar=None):
+    """Görev: hurda/iade girilmemişse "veri eksik" der; fireyi en çok artıran
+    ilk 3 kalıbı listeler."""
     r = AjanRaporu("fire", "Kalite / Fire", "Kalite Ofisi", "🔍", "sayfa_fire.py",
-                   kpi_ad="Son gün toplam fire")
+                   kpi_ad="Son gün toplam fire", gorev="Veri kontrolü + kalıp fire sıralaması")
     if fire is None or fire.empty:
         return r
     t = fire[fire["kayitli"] & (fire["net"] > 0)] if "kayitli" in fire else fire[fire["net"] > 0]
@@ -180,6 +225,10 @@ def fire_ajani(fire, bugun):
     yas = (bugun - son).days
     if yas > BAYAT_GUN:
         r.ekle("dikkat", f"Son fire kaydı {_gun(son)}, {yas} gündür giriş yok.")
+    eksik = [ad for ad, k in (("hurda", "ps_tartim"), ("iade", "iade"), ("stok", "stok")) if not gun[k]]
+    if eksik:
+        r.ekle("dikkat", f"Veri eksik: {_gun(son)} için pres sonrası {', '.join(eksik)} girilmemiş; "
+                         "toplam fire yalnız pres firesini gösteriyor.")
     durum, sapma = degerlendir("toplam_fire", gun["toplam_fire"], onceki["toplam_fire"])
     r.ekle(durum, f"Toplam fire {_yuzde(gun['toplam_fire'])} ({_gun(son)}), 30 gün ort. "
                   f"{_yuzde(onceki['toplam_fire'])} → {sapma}.")
@@ -188,8 +237,18 @@ def fire_ajani(fire, bugun):
     r.ekle("normal", f"Kırılım: pres {_yuzde(gun['pres_fire'])}, pres sonrası "
                      f"{_yuzde(gun['ps_fire'])}, fabrika (araiş) {_yuzde(gun['fabrika_fire'])}.")
     if onceki["ps_hurda"] == 0 and onceki["gun"] > 5:
-        r.ekle("dikkat", "Son 30 günde pres sonrası hurda (hurda+iade+stok) hiç girilmemiş; "
-                         "toplam fire yalnız pres firesini gösteriyor.")
+        r.ekle("dikkat", f"Son 30 günün {int(onceki['gun'])} kayıtlı gününde pres sonrası hurda/iade/stok "
+                         "hiç girilmemiş.")
+    donem, ilk3 = kalip_fire_ilk3(baskilar)
+    if ilk3:
+        liste = "; ".join(f"{int(k['kalip'])}: {_yuzde(k['oran'])} (+{_s(k['fazla'])} kg)" for k in ilk3)
+        r.ekle("dikkat" if ilk3[0]["oran"] > PRES_FIRE_UST else "normal",
+               f"Fireyi en çok artıran kalıplar (son 30 gün, ort. {_yuzde(donem[1])}, "
+               f"veri {_gun(donem[0])}): {liste}.")
+        r.gorev_sonuc = "İlk 3 kalıp: " + ", ".join(f"{int(k['kalip'])} {_yuzde(k['oran'], 0)}" for k in ilk3)
+    if eksik:
+        r.gorev_sonuc = f"Veri eksik: {', '.join(eksik)} girilmemiş! " + r.gorev_sonuc
+    r.gorev_sonuc = r.gorev_sonuc or f"Toplam fire {_yuzde(gun['toplam_fire'])}"
     return r
 
 
@@ -198,22 +257,67 @@ def _aylik_seri(tablo, kaynak, olcu):
     return s.groupby("tarih")["deger"].sum().sort_index()
 
 
-def planlama_ajani(aylik):
+def _is_gunu(bas, bit):
+    """Pazar hariç iş günü sayısı (bas..bit dahil)."""
+    gunler = pd.date_range(bas, bit, freq="D")
+    return int((gunler.dayofweek != 6).sum())
+
+
+def ay_sonu_tahmini(gunluk):
+    """Pres günlük raporundan içinde bulunulan ayın testere tonajı tahmini:
+    ay başından son kayda kadar iş günü (Pazar hariç) başına ortalama × aydaki iş günü."""
+    if gunluk is None or gunluk.empty:
+        return None
+    d = gunluk[gunluk["hammadde"].fillna(0) > 0]
+    son = d["tarih"].max()
+    ay_bas = son.replace(day=1)
+    ay_son = ay_bas + pd.offsets.MonthEnd(0)
+    simdiye = d.loc[d["tarih"] >= ay_bas, "testere"].sum()
+    gecen, toplam = _is_gunu(ay_bas, son), _is_gunu(ay_bas, ay_son)
+    return {"ay": ay_bas, "son": son, "simdiye": simdiye, "gecen": gecen, "toplam": toplam,
+            "tahmin": simdiye / gecen * toplam if gecen else None}
+
+
+def planlama_ajani(aylik, gunluk=None):
+    """Görev: ay içi gidişattan ay sonu tonaj tahmini, hedefle (yoksa önceki
+    3 ay ortalamasıyla) farkı."""
     r = AjanRaporu("planlama", "Planlama", "Planlama Masası", "📅", "sayfa_pres_aylik.py",
-                   kpi_ad="Son ay pres üretimi")
-    if aylik is None or aylik.empty:
-        return r
-    kg = _aylik_seri(aylik, "Toplam", "kg/ay")
-    hiz = _aylik_seri(aylik, "Toplam", "kg/saat")
+                   kpi_ad="Ay sonu tahmini", gorev="Ay sonu tonaj tahmini")
+    kg = _aylik_seri(aylik, "Toplam", "kg/ay") if aylik is not None and not aylik.empty else pd.Series(dtype=float)
+    hiz = _aylik_seri(aylik, "Toplam", "kg/saat") if not kg.empty else pd.Series(dtype=float)
+    t = ay_sonu_tahmini(gunluk)
+    if t and t["tahmin"] is not None:
+        r.veri_tarihi = _gun(t["son"])
+        kapali = kg[kg.index < t["ay"]]
+        ort3 = kapali.tail(3).mean() if len(kapali) else None
+        hedef = PLAN_HEDEF_TON * 1000 if PLAN_HEDEF_TON else None
+        kiyas, kiyas_ad = (hedef, "hedef") if hedef else (ort3, "önceki 3 ay ort.")
+        r.kpi_deger = f"{_s(t['tahmin'] / 1000, 1)} ton"
+        r.kpi_not = f"{_ay(t['ay'])} · {kiyas_ad} {_s(kiyas / 1000 if kiyas else None, 1)} ton"
+        durum, sapma = degerlendir("ay_tahmini", t["tahmin"], kiyas)
+        r.ekle(durum, f"{_ay(t['ay'])} ay sonu tahmini {_s(t['tahmin'] / 1000, 1)} ton: şu ana kadar "
+                      f"{_s(t['simdiye'] / 1000, 1)} ton, {t['gecen']}/{t['toplam']} iş günü. "
+                      f"{kiyas_ad.capitalize()} {_s(kiyas / 1000 if kiyas else None, 1)} ton → {sapma}.")
+        if hedef:
+            kalan_gun = t["toplam"] - t["gecen"]
+            gerek = (hedef - t["simdiye"]) / kalan_gun if kalan_gun > 0 else None
+            hiz_simdi = t["simdiye"] / t["gecen"]
+            r.ekle("normal" if gerek is None or gerek <= hiz_simdi else "dikkat",
+                   f"Hedefe kalan {_s(max(hedef - t['simdiye'], 0) / 1000, 1)} ton; kalan {kalan_gun} iş gününde "
+                   f"günde {_s(gerek)} kg gerekiyor (şu anki tempo {_s(hiz_simdi)} kg/gün).")
+        else:
+            r.ekle("normal", "Aylık hedef tanımlı değil (ajanlar.PLAN_HEDEF_TON); tahmin önceki 3 ayla kıyaslandı.")
+        r.gorev_sonuc = f"{_ay(t['ay'])} tahmini {_s(t['tahmin'] / 1000, 1)} ton ({kiyas_ad} {sapma})"
     if kg.empty:
         return r
     son = kg.index.max()
-    r.veri_tarihi = _ay(son)
+    r.veri_tarihi = r.veri_tarihi or _ay(son)
     onceki = kg[kg.index < son].tail(3)
-    r.kpi_deger = f"{_s(kg[son] / 1000, 1)} ton"
-    r.kpi_not = f"{_ay(son)} · önceki 3 ay ort. {_s(onceki.mean() / 1000, 1)} ton"
+    if not r.bulgular:
+        r.kpi_ad, r.kpi_deger = "Son ay pres üretimi", f"{_s(kg[son] / 1000, 1)} ton"
+        r.kpi_not = f"{_ay(son)} · önceki 3 ay ort. {_s(onceki.mean() / 1000, 1)} ton"
     durum, sapma = degerlendir("aylik_kg", kg[son], onceki.mean() if len(onceki) else None)
-    r.ekle(durum, f"{_ay(son)} üretim {_s(kg[son])} kg, önceki 3 ay ort. "
+    r.ekle(durum, f"Kapanan ay {_ay(son)}: {_s(kg[son])} kg, önceki 3 ay ort. "
                   f"{_s(onceki.mean())} kg → {sapma}.")
     gecen_yil = son - pd.DateOffset(years=1)
     if gecen_yil in kg.index:
@@ -227,12 +331,15 @@ def planlama_ajani(aylik):
         p = _aylik_seri(aylik, pres, "kg/ay")
         if son in p.index and kg[son]:
             r.ekle("normal", f"{pres} payı %{_s(p[son] / kg[son] * 100)} ({_s(p[son])} kg).")
+    r.gorev_sonuc = r.gorev_sonuc or f"{_ay(son)}: {_s(kg[son] / 1000, 1)} ton"
     return r
 
 
 def enerji_ajani(enerji):
+    """Görev: ay kapanınca kWh/ton ve $/ton; şüpheli değerleri işaretler
+    (sabit sınır ya da önceki ayların medyanının 1,8 katı)."""
     r = AjanRaporu("enerji", "Enerji Sorumlusu", "Enerji Odası", "⚡", "sayfa_enerji.py",
-                   kpi_ad="Son ay pres enerjisi")
+                   kpi_ad="Son ay pres enerjisi", gorev="Ay kapanışı: kWh/ton, $/ton")
     if enerji is None or enerji.empty:
         return r
     e = enerji.sort_values("tarih")
@@ -240,6 +347,7 @@ def enerji_ajani(enerji):
     r.veri_tarihi = _ay(son)
     s = raporlar.enerji_ozet(e[e["tarih"] == son])
     o = raporlar.enerji_ozet(e[e["tarih"] < son].tail(3))
+    aylik = [raporlar.enerji_ozet(e[e["tarih"] == t]) for t in e.loc[e["tarih"] < son, "tarih"]]
     r.kpi_deger = f"{_s(s['pres_enerji_usd_ton'], 1)} $/ton"
     r.kpi_not = f"{_ay(son)} · önceki 3 ay {_s(o['pres_enerji_usd_ton'], 1)} $/ton"
     kalemler = [
@@ -250,23 +358,41 @@ def enerji_ajani(enerji):
         ("boya_kwh_ton", "Boyahane elektriği", "kWh/ton", 0),
         ("boya_enerji_usd_ton", "Boyahane enerji maliyeti", "$/ton", 1),
     ]
-    supheli = (s.get("hat_kwh_ton") or 0) > SUPHELI["hat_kwh_ton"]
+    supheliler = []
     for anahtar, ad, birim, ondalik in kalemler:
-        if s.get(anahtar) is None or (supheli and anahtar == "hat_kwh_ton"):
+        if s.get(anahtar) is None:
+            continue
+        gecmis = pd.Series([a.get(anahtar) for a in aylik], dtype=float).dropna()
+        medyan = gecmis.median() if len(gecmis) else None
+        sinir = SUPHELI["hat_kwh_ton"] if anahtar == "hat_kwh_ton" else None
+        if (sinir and s[anahtar] > sinir) or (medyan and s[anahtar] > medyan * SUPHELI["enerji_kat"]):
+            supheliler.append(f"{ad} {_s(s[anahtar], ondalik)} {birim} (geçmiş medyan {_s(medyan, ondalik)})")
             continue
         durum, sapma = degerlendir("enerji_ton", s[anahtar], o.get(anahtar))
         r.ekle(durum, f"{ad} {_s(s[anahtar], ondalik)} {birim}, önceki 3 ay "
                       f"{_s(o.get(anahtar), ondalik)} → {sapma}.")
-    if supheli:
-        r.bulgular.insert(0, Bulgu("alarm", f"Hat elektriği {_s(s['hat_kwh_ton'])} kWh/ton (önceki 3 ay "
-                          f"{_s(o.get('hat_kwh_ton'))}): fiziksel olarak yüksek, ana pano / kompresör "
-                          "okumasını ya da üretim tonajını kontrol edin."))
+    if supheliler:
+        r.bulgular.insert(0, Bulgu("alarm", "Şüpheli değer: " + "; ".join(supheliler) +
+                                   ". Sayaç okumasını (ana pano / kompresör) ya da üretim tonajını kontrol edin."))
+    r.gorev_sonuc = (f"{_ay(son)}: pres {_s(s.get('pres_kwh_ton'))} kWh/ton, "
+                     f"{_s(s.get('pres_enerji_usd_ton'), 1)} $/ton"
+                     + (f" · {len(supheliler)} şüpheli değer!" if supheliler else ""))
     return r
 
 
-def tozboya_ajani(tozboya):
+def boya_sarfiyati(detay):
+    """Aylık toz boya sarfiyatı: harcanan boya (kg) / boyanan m² → g/m²."""
+    if detay is None or detay.empty:
+        return pd.Series(dtype=float)
+    d = detay[detay["m2"].fillna(0) > 0].assign(ay=lambda x: x["tarih"].dt.to_period("M").dt.to_timestamp())
+    g = d.groupby("ay").agg(boya=("boya_kg", "sum"), m2=("m2", "sum"))
+    return (g["boya"] / g["m2"] * 1000).where(g["m2"] > 0).dropna()
+
+
+def tozboya_ajani(tozboya, detay=None):
+    """Görev: hat kg/saat sapması ve boya sarfiyatı (g/m²)."""
     r = AjanRaporu("tozboya", "Boyahane Şefi", "Boyahane", "🎨", "sayfa_tozboya.py",
-                   kpi_ad="Son ay boyanan")
+                   kpi_ad="Son ay boyanan", gorev="kg/saat + boya sarfiyatı takibi")
     if tozboya is None or tozboya.empty:
         return r
     kg = _aylik_seri(tozboya, "Toz Boya Toplam", "kg/ay")
@@ -280,11 +406,21 @@ def tozboya_ajani(tozboya):
     r.kpi_not = f"{_ay(son)} · önceki 3 ay ort. {_s(onceki.mean() / 1000, 1)} ton"
     durum, sapma = degerlendir("boya_kg", kg[son], onceki.mean() if len(onceki) else None)
     r.ekle(durum, f"{_ay(son)} boyanan {_s(kg[son])} kg, önceki 3 ay ort. {_s(onceki.mean())} kg → {sapma}.")
+    sonuc = []
     if son in hiz.index:
         h_onceki = hiz[hiz.index < son].tail(3)
         ort = h_onceki.mean() if len(h_onceki) else None
         durum, sapma = degerlendir("boya_kg_saat", hiz[son], ort)
         r.ekle(durum, f"Hat verimi {_s(hiz[son])} kg/saat, önceki 3 ay ort. {_s(ort)} → {sapma}.")
+        sonuc.append(f"{_s(hiz[son])} kg/saat ({sapma})")
+    gm2 = boya_sarfiyati(detay)
+    if len(gm2):
+        a = gm2.index.max()
+        g_onceki = gm2[gm2.index < a].tail(3)
+        ort = g_onceki.mean() if len(g_onceki) else None
+        durum, sapma = degerlendir("boya_g_m2", gm2[a], ort)
+        r.ekle(durum, f"Boya sarfiyatı {_ay(a)} {_s(gm2[a])} g/m², önceki 3 ay ort. {_s(ort)} g/m² → {sapma}.")
+        sonuc.append(f"boya {_s(gm2[a])} g/m² ({sapma})")
     # Bilinen veri sorunu: bazı aylarda kg/saat ~3 kat yüksek girilmiş
     ort_hiz = hiz.median()
     supheli = hiz[hiz > ort_hiz * SUPHELI["kg_saat_kat"]]
@@ -292,7 +428,13 @@ def tozboya_ajani(tozboya):
         aylar = ", ".join(_ay(t) for t in supheli.index)
         r.ekle("dikkat", f"kg/saat şüpheli yüksek ({aylar}; medyan {_s(ort_hiz)}): Excel'de saat "
                          "girişini kontrol edin.")
+    r.gorev_sonuc = " · ".join(sonuc) or f"{_ay(son)}: {_s(kg[son] / 1000, 1)} ton"
     return r
+
+
+# Ofisin ihtiyaç duyduğu raporlar (sayfa ve zamanlanmış özet bunları yükler)
+RAPORLAR = ["pres_rapor_gunluk", "fire", "kalip_kayitlari", "uretim_aylik", "enerji",
+            "tozboya_aylik", "tozboya_detay"]
 
 
 def ofis(tablolar, bugun=None):
@@ -300,21 +442,54 @@ def ofis(tablolar, bugun=None):
     bugun = pd.Timestamp(bugun or pd.Timestamp.now(tz="Europe/Istanbul").date()).normalize()
     return [
         pres_ajani(tablolar.get("pres_rapor_gunluk"), bugun),
-        fire_ajani(tablolar.get("fire"), bugun),
-        planlama_ajani(tablolar.get("uretim_aylik")),
+        fire_ajani(tablolar.get("fire"), bugun, tablolar.get("kalip_kayitlari")),
+        planlama_ajani(tablolar.get("uretim_aylik"), tablolar.get("pres_rapor_gunluk")),
         enerji_ajani(tablolar.get("enerji")),
-        tozboya_ajani(tablolar.get("tozboya_aylik")),
+        tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
     ]
 
 
-def gunluk_ozet(raporlar_, baslik="Sanal ofis günlük özeti"):
-    """Agent raporlarını düz metin özete çevirir (mesaj / e-posta için)."""
+def gunluk_ozet(raporlar_, baslik=None):
+    """Müdürün akşam özeti: her agent'ın görev sonucu ve normal dışı bulguları
+    (mesaj / e-posta için düz metin)."""
     isaret = {"alarm": "🔴", "dikkat": "🟡", "normal": "🟢", VERI_YOK: "⚪"}
+    sayim = {d: sum(r.durum == d for r in raporlar_) for d in ("alarm", "dikkat", "normal")}
+    baslik = baslik or (f"Sanal ofis akşam özeti · {pd.Timestamp.now(tz='Europe/Istanbul'):%d.%m.%Y} · "
+                        f"{sayim['alarm']} alarm, {sayim['dikkat']} dikkat, {sayim['normal']} normal")
     satir = [baslik]
     for r in raporlar_:
         satir.append(f"\n{isaret[r.durum]} {r.oda} ({r.ad}) · {r.kpi_ad}: {r.kpi_deger} · "
                      f"veri {r.veri_tarihi or '–'}")
-        for b in r.bulgular:
+        if r.gorev_sonuc:
+            satir.append(f"   ▸ {r.gorev}: {r.gorev_sonuc}")
+        for b in sorted(r.bulgular, key=lambda b: -DURUMLAR.index(b.durum) if b.durum in DURUMLAR else 0):
             if b.durum != "normal":
                 satir.append(f"   {isaret[b.durum]} {b.metin}")
     return "\n".join(satir)
+
+
+def mudur_sonucu(raporlar_):
+    """Müdürün ofisteki balonu: kısa gündem."""
+    alarm = [r.oda for r in raporlar_ if r.durum == "alarm"]
+    dikkat = [r.oda for r in raporlar_ if r.durum == "dikkat"]
+    if not alarm and not dikkat:
+        return "Akşam özeti: her bölüm normal."
+    return ("Akşam özeti: " + (f"alarm {', '.join(alarm)}" if alarm else "") +
+            ("; " if alarm and dikkat else "") + (f"dikkat {', '.join(dikkat)}" if dikkat else ""))
+
+
+if __name__ == "__main__":
+    # Zamanlanmış akşam özeti: senkron özetlerinden (veri/*.parquet) çalışır
+    #   python ajanlar.py
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")
+    import veri as _veri
+    tablolar = {}
+    for anahtar in RAPORLAR:
+        yol = raporlar.bulut_dosyasi(anahtar)
+        tablolar[anahtar] = pd.read_parquet(yol) if yol.exists() else None
+    print(gunluk_ozet(ofis(tablolar)))
+    bilgi = _veri.bulut_bilgisi().get("raporlar", {})
+    if bilgi:
+        en_son = max(v.get("degisme", 0) for v in bilgi.values())
+        print(f"\nSon senkron verisi: {pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}")
