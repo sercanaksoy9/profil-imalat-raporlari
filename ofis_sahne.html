@@ -4,8 +4,8 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
     font-family: "Source Sans Pro", "Source Sans 3", Inter, system-ui, sans-serif; color: #3d4654; }
-  .kap { display: flex; gap: 12px; height: 100%; box-sizing: border-box; padding: 2px; }
-  .sahne { position: relative; flex: 1 1 auto; min-width: 0; border: 1px solid #dfe2dc;
+  .kap { display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; padding: 2px; }
+  .sahne { position: relative; flex: 0 0 auto; height: clamp(300px, 64vw, 720px); min-width: 0; border: 1px solid #dfe2dc;
     border-radius: 16px; overflow: hidden; background: linear-gradient(180deg, #fbfbfa, #eef0ec); }
   canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
   .ipucu { position: absolute; left: 10px; top: 10px; font-size: 12px; background: #fdfdfce6;
@@ -13,12 +13,15 @@
     display: flex; gap: 10px; align-items: center; }
   .ipucu i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px;
     vertical-align: middle; }
-  .panel { flex: 0 0 300px; border: 1px solid #dde1e6; border-radius: 14px; background: #fdfdfc;
+  .panel { flex: 1 1 auto; min-height: 0; border: 1px solid #dde1e6; border-radius: 14px; background: #fdfdfc;
     overflow: auto; box-sizing: border-box; }
   .tabela { padding: 7px 14px; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .14em;
     text-transform: uppercase; display: flex; justify-content: space-between; position: sticky; top: 0; }
   .tabela span { font-weight: 500; letter-spacing: .02em; text-transform: none; }
-  .ic { padding: 10px 14px 12px; }
+  .ic { padding: 12px 16px 14px; display: grid; grid-template-columns: minmax(260px, 340px) 1fr;
+    column-gap: 28px; }
+  .sag .et:first-child, .sol .et { margin-top: 10px; }
+  .sag .et:first-child { margin-top: 0; }
   .kim { display: flex; gap: 10px; align-items: center; }
   .av { width: 44px; height: 44px; border-radius: 50%; background: #eef1f5; display: grid;
     place-items: center; font-size: 24px; border: 2px solid #dde1e6; }
@@ -40,10 +43,11 @@
   .gorev span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
     font-weight: 700; color: #6b7585; }
   .gorev b { display: block; margin-top: 3px; color: #232b37; font-weight: 600; }
-  @media (max-width: 640px) {
-    .kap { flex-direction: column; gap: 8px; }
-    .sahne { flex: 0 0 44%; }
-    .panel { flex: 1 1 auto; }
+  @media (max-width: 760px) {
+    .kap { gap: 8px; }
+    .sahne { height: clamp(300px, 100vw, 560px); }
+    .ic { grid-template-columns: 1fr; }
+    .sag { margin-top: 12px; }
     .ipucu { font-size: 10.5px; gap: 6px; padding: 3px 8px; left: 6px; top: 6px; }
     .dg { font-size: 22px; }
   }
@@ -76,6 +80,12 @@ function boyutla() {
   olcek = Math.min(r.width / (maxx - minx), (r.height - 26) / (maxy - miny));
   ox = (r.width - (maxx - minx) * olcek) / 2 - minx * olcek;
   oy = 26 + (r.height - 26 - (maxy - miny) * olcek) / 2 - miny * olcek;
+  if (r.width < 560) {                    // telefon: ofisin ortasına yakınlaş, kenar boşlukları kırp
+    const z = 1.3, [mx, my] = iso(W / 2, D / 2 - 1.75, 15);
+    olcek *= z;
+    ox = r.width / 2 - mx * olcek;
+    oy = 26 + (r.height - 26) / 2 - my * olcek;
+  }
 }
 
 function ton(hex, k) {                      // k<0 koyulaştırır, k>0 açar
@@ -468,25 +478,27 @@ const kac = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 function panelCiz(k) {
   secili = k;
   const a = k.a, r = R[a.durum] || V.sonuk;
-  let ic;
+  let sol = "", sag;
   if (k.mudur) {
     const gundem = V.ajanlar.flatMap(x => (x.bulgular || []).filter(b => b.durum !== "normal").map(b => [x, b]))
       .sort((p, q) => SIRA[q[1].durum] - SIRA[p[1].durum]);
-    ic = `<div class="et">Günün gündemi · ${gundem.length} madde</div><ul>` +
+    sag = `<div class="et">Günün gündemi · ${gundem.length} madde</div><ul>` +
       (gundem.map(([x, b]) => `<li style="--r:${R[b.durum]}"><b>${kac(x.oda)}:</b> ${kac(b.metin)}</li>`).join("")
         || "<li style='--r:" + R.normal + "'>Sapma yok.</li>") + "</ul>";
   } else {
     const bl = [...(a.bulgular || [])].sort((p, q) => SIRA[q.durum] - SIRA[p.durum]);
-    ic = `<div class="et">${kac(a.kpi_ad)}</div><div class="dg">${kac(a.kpi_deger)}</div>
-      <div class="nt">${kac(a.kpi_not)}</div><ul>` +
+    sol = `<div class="et">${kac(a.kpi_ad)}</div><div class="dg">${kac(a.kpi_deger)}</div>
+      <div class="nt">${kac(a.kpi_not)}</div>`;
+    sag = `<div class="et">Bulgular · ${bl.length}</div><ul>` +
       (bl.map(b => `<li style="--r:${R[b.durum] || V.sonuk}">${kac(b.metin)}</li>`).join("") || "<li>Rapor bulunamadı.</li>") + "</ul>";
   }
-  if (a.gorev) ic = `<div class="gorev"><span>⚙ Görev</span>${kac(a.gorev)}${a.gorev_sonuc ?
-    `<b>${kac(a.gorev_sonuc)}</b>` : ""}</div>` + ic;
+  const gorev = a.gorev ? `<div class="gorev"><span>⚙ Görev</span>${kac(a.gorev)}${a.gorev_sonuc ?
+    `<b>${kac(a.gorev_sonuc)}</b>` : ""}</div>` : "";
   document.getElementById("panel").innerHTML =
     `<div class="tabela" style="background:${r}">${kac(a.oda)}<span>${a.veri_tarihi ? "veri: " + kac(a.veri_tarihi) : ""}</span></div>
-     <div class="ic"><div class="kim"><div class="av">${a.ikon}</div><div><div class="ad">${kac(a.ad)}</div>
-     <span class="cip" style="background:${r}22;color:${r};border:1px solid ${r}66">${DURUM_ADI[a.durum] || a.durum}</span></div></div>${ic}</div>`;
+     <div class="ic"><div class="sol"><div class="kim"><div class="av">${a.ikon}</div><div><div class="ad">${kac(a.ad)}</div>
+     <span class="cip" style="background:${r}22;color:${r};border:1px solid ${r}66">${DURUM_ADI[a.durum] || a.durum}</span></div></div>${sol}${gorev}</div>
+     <div class="sag">${sag}</div></div>`;
 }
 document.getElementById("ipucu").innerHTML =
   ["alarm", "dikkat", "normal"].map(d => `<span><i style="background:${R[d]}"></i>${DURUM_ADI[d]}</span>`).join("") +
