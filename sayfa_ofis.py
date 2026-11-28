@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 import ajanlar
+import ofis_sahne
 from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
 
 RAPORLAR = ["pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik"]
@@ -152,6 +153,10 @@ st.markdown(
     + f'<div class="sayac" style="--r:{SONUK}"><div class="n" style="font-size:1rem;padding-top:6px">'
       f'{tarih_saat(son_degisme) if son_degisme else "–"}</div><div class="e">son veri güncellemesi</div></div>'
     + "</div>", unsafe_allow_html=True)
+
+# Canlı ofis: yürüyen agentlar (alarmdaki toplantı odasına gider); karaktere tıklayınca ayrıntı
+ofis_sahne.ciz(ekip)
+st.markdown("#### Odalar")
 
 with st.container(key="ofis_kat"):
     odalar = ekip + [None]          # son hücre: toplantı odası
