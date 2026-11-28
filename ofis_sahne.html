@@ -112,18 +112,18 @@ function yuvarlak(x, y, w, h, r, dolgu) { g.beginPath(); g.roundRect(x, y, w, h,
 // ---------------------------------------------------------------- yerleşim
 const MASALAR = [            // masa (x, y, genişlik); oturma yeri masanın önünde
   { x: 1, y: 2, w: 2 }, { x: 4.5, y: 2, w: 2 }, { x: 8, y: 2, w: 2 },
-  { x: 2, y: 7, w: 2 }, { x: 6, y: 7, w: 2 },
+  { x: 2, y: 7, w: 2 }, { x: 6, y: 7, w: 2 }, { x: 8.4, y: 7, w: 1.8 },
 ];
 const DUGUM = {              // koridor ağı
   A: [0.8, 5.5], B: [2, 5.5], C: [5.5, 5.5], Ck: [7.6, 5.5], Dd: [9, 5.5], E: [10.5, 5.5],
-  F: [12.5, 5.5], G: [14.2, 5.5], H: [0.8, 10.4], I: [3, 10.4], J: [7, 10.4], K: [10.5, 10.4],
+  F: [12.5, 5.5], G: [14.2, 5.5], H: [0.8, 10.4], I: [3, 10.4], J: [7, 10.4], L: [9.3, 10.4], K: [10.5, 10.4],
 };
 const KENAR = [["A", "B"], ["B", "C"], ["C", "Ck"], ["Ck", "Dd"], ["Dd", "E"], ["E", "F"], ["F", "G"],
-  ["H", "I"], ["I", "J"], ["J", "K"], ["A", "H"], ["E", "K"]];
+  ["H", "I"], ["I", "J"], ["J", "L"], ["L", "K"], ["A", "H"], ["E", "K"]];
 const KOMSU = {}; KENAR.forEach(([a, b]) => { (KOMSU[a] ||= []).push(b); (KOMSU[b] ||= []).push(a); });
-const KOLTUK_DUGUM = ["B", "C", "Dd", "I", "J"];
+const KOLTUK_DUGUM = ["B", "C", "Dd", "I", "J", "L"];
 const KAPI = [12.5, 4.5];
-const TOPLANTI = [[12.1, 2.25], [14.9, 2.25], [12.9, 3.7], [14.1, 3.7], [12.9, 0.9], [14.1, 0.9]];
+const TOPLANTI = [[12.1, 2.25], [14.9, 2.25], [12.9, 3.7], [14.1, 3.7], [12.9, 0.9], [14.1, 0.9], [15.2, 3.5]];
 const MASA_MERKEZ = [13.5, 2.25];
 const KAHVE = [[14.85, 9.85], [15.55, 10.05]];
 const PENCERE_YER = [[3.6, 1.2], [7.2, 1.2]];
@@ -151,7 +151,7 @@ class Kisi {
     this.dugum = this.mudur ? "F" : KOLTUK_DUGUM[i];
     this.gomlek = this.mudur ? "#2f3b52" : P[i % P.length];
     this.ten = TEN[i % TEN.length]; this.sac = SAC[i % SAC.length];
-    [this.x, this.y] = this.mudur ? TOPLANTI[5] : this.koltuk;
+    [this.x, this.y] = this.mudur ? TOPLANTI[TOPLANTI.length - 1] : this.koltuk;
     this.yer = this.mudur ? "ayakta" : "koltuk";
     this.hal = this.mudur ? "dur" : "otur"; this.sure = rastgele(1, this.a.durum === "alarm" ? 3 : 8);
     this.rota = []; this.adim = Math.random() * 6; this.bak = [0, -1]; this.hedefYer = null;
@@ -183,7 +183,7 @@ class Kisi {
       const alarmVar = kisiler.some(k => k.a.durum === "alarm");
       if (this.yer !== "toplanti" && (alarmVar || r < 0.3)) return this.toplantiya();
       if (r < 0.55) return this.git({ dugum: "G", nokta: KAHVE[1] }, "kahve");
-      const k = kisiler.filter(k => !k.mudur)[Math.floor(Math.random() * 5)];
+      const ekip = kisiler.filter(k => !k.mudur), k = ekip[Math.floor(Math.random() * ekip.length)];
       return this.git({ dugum: k.dugum, nokta: [k.koltuk[0] + 0.85, k.koltuk[1] - 0.2] }, "ziyaret");
     }
     if (this.yer !== "koltuk") return this.git({ dugum: KOLTUK_DUGUM[this.i], nokta: this.koltuk }, "koltuk");
@@ -198,7 +198,7 @@ class Kisi {
     return this.git({ dugum: this.i < 3 ? KOLTUK_DUGUM[this.i] : "Ck", nokta: [p[0], p[1] + 2.6] }, "pencere");
   }
   toplantiya() {
-    const yerNo = this.mudur ? 5 : this.i;
+    const yerNo = this.mudur ? TOPLANTI.length - 1 : this.i % (TOPLANTI.length - 1);
     this.git({ dugum: "F", nokta: TOPLANTI[yerNo] }, "toplanti", [KAPI]);
   }
   varis() {
@@ -269,6 +269,11 @@ function insan(k, t) {
     yuvarlak(sx - 3, govde - 22, 6, 7, 2, k.gomlek); }
   yuvarlak(sx + (ayna > 0 ? 1 : -8), govde - 22, 7, 23, 5, "rgba(0,0,0,.07)");
   if (k.mudur && onden) { cokgen([[sx, govde - 21], [sx - 2, govde - 12], [sx, govde - 6], [sx + 2, govde - 12]], P[7]); }
+  if (k.a.kod === "ik" && onden) {                       // yaka kartı
+    g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 1; g.beginPath();
+    g.moveTo(sx - 3, govde - 21); g.lineTo(sx, govde - 13); g.lineTo(sx + 3, govde - 21); g.stroke();
+    yuvarlak(sx - 2.5, govde - 13, 5, 6, 1, "#ffffff");
+  }
   if (k.a.kod === "pres" && onden) {                     // reflektif yelek şeridi
     g.fillStyle = "rgba(255,255,255,.75)"; g.fillRect(sx - 8, govde - 9, 16, 2.5);
   }

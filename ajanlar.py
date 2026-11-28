@@ -10,6 +10,7 @@ ileride aynı agentlar zamanlanmış bir görevden de çalıştırılabilir
 (ör. günlük özetin mesaj olarak gönderilmesi: `gunluk_ozet`).
 """
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pandas as pd
 
@@ -33,7 +34,9 @@ ESIK = {
     "boya_kg_saat":  {"dikkat": 10, "alarm": 20, "tur": "%", "yon": -1},
     "boya_g_m2":     {"dikkat": 10, "alarm": 25, "tur": "%", "yon": +1},
     "ay_tahmini":    {"dikkat": 5, "alarm": 15, "tur": "%", "yon": -1},
+    "devamsizlik":   {"dikkat": 2.0, "alarm": 4.0, "tur": "puan", "yon": +1},
 }
+KADRO_DOLULUK = {"dikkat": 0.90, "alarm": 0.80}   # norm kadro doluluğu bunun altına inerse
 # Mutlak sınırlar
 PRES_FIRE_UST = 0.22          # günlük pres firesi bunu geçerse alarm
 PRES_BAYAT_GUN = 2            # pres bu kadar gün kayıtsızsa uyarı
@@ -432,9 +435,66 @@ def tozboya_ajani(tozboya, detay=None):
     return r
 
 
+def ik_ajani(norm, izin, yoklama, bugun):
+    """Görev: devamsızlık (son gün ve ay içi oran), norm kadro doluluğu ve
+    açık pozisyonlar, yıllık izin bakiyesi (avans izin)."""
+    r = AjanRaporu("ik", "İK Sorumlusu", "İK Ofisi", "👥", "sayfa_ik.py",
+                   kpi_ad="Bu ay devamsızlık", gorev="Devamsızlık + kadro takibi")
+    sonuc = []
+    if yoklama is not None and not yoklama.empty:
+        kisi = yoklama[yoklama["tip"] == "kisi"].groupby("ay").size()
+        gun = yoklama[(yoklama["tip"] == "gun") & yoklama["gun"].notna() & (yoklama["gun"] <= bugun)]
+        if not gun.empty:
+            son = gun["gun"].max()
+            ay = son.replace(day=1)
+            oran = {}
+            for a in kisi.index[kisi.index <= ay]:
+                bit = min(a + pd.offsets.MonthEnd(0), son)
+                kapasite = kisi[a] * _is_gunu(a, bit) * 8
+                saat = gun.loc[gun["ay"] == a, "saat"].sum()
+                if kapasite and saat:
+                    oran[a] = saat / kapasite
+            oran = pd.Series(oran).sort_index()
+            r.veri_tarihi = _gun(son)
+            if ay in oran.index:
+                o3 = oran[oran.index < ay].tail(3)
+                ort = o3.mean() if len(o3) else None
+                r.kpi_deger = _yuzde(oran[ay])
+                r.kpi_not = f"{_ay(ay)} · önceki 3 ay ort. {_yuzde(ort)} · kadro {kisi[ay]} kişi"
+                durum, sapma = degerlendir("devamsizlik", oran[ay], ort)
+                r.ekle(durum, f"{_ay(ay)} devamsızlık oranı {_yuzde(oran[ay])} "
+                              f"({_s(gun.loc[gun['ay'] == ay, 'saat'].sum() / 8, 1)} adam-gün), önceki 3 ay ort. "
+                              f"{_yuzde(ort)} → {sapma}.")
+                sonuc.append(f"devamsızlık {_yuzde(oran[ay])} ({sapma})")
+            g = gun[gun["gun"] == son]
+            r.ekle("normal", f"{_gun(son)}: {g['ad'].nunique()} kişi devamsız/eksik saat "
+                             f"({_s(g['saat'].sum())} saat).")
+            sonuc.insert(0, f"{_gun(son)[:5]} {g['ad'].nunique()} kişi devamsız")
+    if norm is not None and not norm.empty:
+        n, m = norm["norm"].sum(), norm["mevcut"].sum()
+        dol = m / n if n else None
+        durum = ("alarm" if dol < KADRO_DOLULUK["alarm"] else "dikkat" if dol < KADRO_DOLULUK["dikkat"]
+                 else "normal") if dol else "normal"
+        acik = norm[norm["ihtiyac"] > 0].sort_values("ihtiyac", ascending=False)
+        liste = ", ".join(f"{str(x.gorev).split(' (')[0]} ({x.bolum}) {x.ihtiyac}"
+                          for x in acik.head(4).itertuples())
+        r.ekle(durum, f"Norm kadro doluluğu {_yuzde(dol)} ({m}/{n}); {int(acik['ihtiyac'].sum())} açık pozisyon"
+                      + (f": {liste}." if liste else "."))
+        sonuc.append(f"kadro {_yuzde(dol, 0)}, {int(acik['ihtiyac'].sum())} açık")
+    if izin is not None and not izin.empty:
+        avans = izin[izin["kalan"] < 0]
+        if len(avans):
+            r.ekle("dikkat", f"{len(avans)} kişi avans izinde (kalan < 0): "
+                             + ", ".join(f"{a.ad} {a.kalan}" for a in avans.itertuples()) + " gün.")
+        r.ekle("normal", f"Yıllık izin bakiyesi {_s(izin['kalan'].clip(lower=0).sum())} gün "
+                         f"({len(izin)} kişi); planlı izin tarihleri kaynakta yok.")
+    r.gorev_sonuc = ", ".join(sonuc)
+    return r
+
+
 # Ofisin ihtiyaç duyduğu raporlar (sayfa ve zamanlanmış özet bunları yükler)
 RAPORLAR = ["pres_rapor_gunluk", "fire", "kalip_kayitlari", "uretim_aylik", "enerji",
-            "tozboya_aylik", "tozboya_detay"]
+            "tozboya_aylik", "tozboya_detay", "ik_norm", "ik_izin", "ik_yoklama"]
 
 
 def ofis(tablolar, bugun=None):
@@ -446,6 +506,7 @@ def ofis(tablolar, bugun=None):
         planlama_ajani(tablolar.get("uretim_aylik"), tablolar.get("pres_rapor_gunluk")),
         enerji_ajani(tablolar.get("enerji")),
         tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
+        ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun),
     ]
 
 
@@ -479,17 +540,23 @@ def mudur_sonucu(raporlar_):
 
 
 if __name__ == "__main__":
-    # Zamanlanmış akşam özeti: senkron özetlerinden (veri/*.parquet) çalışır
-    #   python ajanlar.py
+    # Zamanlanmış akşam toplantısı: senkron özetlerinden (veri/*.parquet) tutanak
+    #   python ajanlar.py [tutanak.pdf]
     import sys
     sys.stdout.reconfigure(encoding="utf-8")
+    import tutanak
     import veri as _veri
     tablolar = {}
     for anahtar in RAPORLAR:
         yol = raporlar.bulut_dosyasi(anahtar)
         tablolar[anahtar] = pd.read_parquet(yol) if yol.exists() else None
-    print(gunluk_ozet(ofis(tablolar)))
+    t = tutanak.olustur(ofis(tablolar))
+    print(tutanak.metin(t))
+    if len(sys.argv) > 1:
+        from ortak import DURUM_RENK
+        Path(sys.argv[1]).write_bytes(tutanak.pdf(t, DURUM_RENK))
+        print(f"\nPDF: {sys.argv[1]}")
     bilgi = _veri.bulut_bilgisi().get("raporlar", {})
     if bilgi:
         en_son = max(v.get("degisme", 0) for v in bilgi.values())
-        print(f"\nSon senkron verisi: {pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}")
+        print(f"Son senkron verisi: {pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}")
