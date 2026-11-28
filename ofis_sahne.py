@@ -3,7 +3,7 @@
 Çizim ve hareket tarayıcıda (ofis_sahne.html, canvas + JS) yapılır; Python
 yalnız agent raporlarını ve tema renklerini JSON olarak gömer. Alarmdaki
 agent toplantı odasına gider, dikkatteki "?" balonuyla dolaşır; karaktere
-tıklayınca KPI ve bulguları yan panelde açılır.
+tıklayınca sayfa Odalar bölümündeki kartına kayar.
 """
 import json
 from pathlib import Path
@@ -14,7 +14,7 @@ import ajanlar
 from ortak import DURUM_RENK, PALET, SONUK, YAZI, ZEMIN
 
 SABLON = Path(__file__).with_name("ofis_sahne.html")
-YUKSEKLIK = 1060
+YUKSEKLIK = 730          # sahne en fazla 720 px; tarayıcı iframe'i sahneye göre ayarlar
 
 
 def veri(ekip):
