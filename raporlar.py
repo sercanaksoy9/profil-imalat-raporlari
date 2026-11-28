@@ -37,7 +37,7 @@ RAPORLAR = {}
 # Ekranda olan ve buluta gönderilen raporlar (yeni başlık eklenince buraya)
 AKTIF_RAPORLAR = ["pres_rapor_ozet", "pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik",
                   "tozboya_detay", "tozboya_hurda_boya", "tozboya_kimyasal",
-                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama"]
+                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama", "yeni_kalip"]
 
 
 def rapor(anahtar, kelimeler, haric=()):
@@ -663,6 +663,49 @@ def kaliplar(yol):
             d[c] = pd.to_datetime(d[c], errors="coerce")
         elif d[c].dtype == object:
             d[c] = d[c].astype("string").str.strip()
+    return d.reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------
+# YENİ KALIP RAPORU: teknik ofisin yeni / yedek / revize kalıp takibi
+# ('Tüm Kalıplar' sayfası: iki satırlık başlık, TEST 1-6 tarihleri)
+# ---------------------------------------------------------------------
+YENI_KALIP_SUTUN = ["no", "onay_tarihi", "islem_tarihi", "musteri", "kalip_kodu", "firma", "neden", "ebat",
+                    "bolster", "durum", "termin", "gelis", "numune_termin",
+                    "test1", "test2", "test3", "test4", "test5", "test6", "numune"]
+
+
+def _tarih_duzelt(v):
+    """Excel tarihi ya da '01.10.206' gibi elle yazılmış (yılı eksik haneli) metin."""
+    if v is None or (not isinstance(v, str) and pd.isna(v)):
+        return pd.NaT
+    if not isinstance(v, str):
+        return pd.to_datetime(v, errors="coerce")
+    m = re.match(r"\s*(\d{1,2})[./](\d{1,2})[./](\d{2,4})", v)
+    if not m:
+        return pd.NaT
+    g, a, y = m.groups()
+    if len(y) == 3 and y.startswith("20"):      # 206 → 2026
+        y = y[:2] + "2" + y[2:]
+    elif len(y) == 2:
+        y = "20" + y
+    return pd.to_datetime(f"{y}-{a}-{g}", errors="coerce")
+
+
+@rapor("yeni_kalip", ("yeni kalip rapor",), haric=("ozet",))
+def yeni_kalip(yol):
+    d = pd.read_excel(yol, sheet_name=_sayfa(yol, "kalip") or 0, header=None)
+    d = d.iloc[2:, :len(YENI_KALIP_SUTUN)].copy()
+    d.columns = YENI_KALIP_SUTUN[:d.shape[1]]
+    d = d[d["kalip_kodu"].notna() & (d["kalip_kodu"].astype(str).str.strip() != "")]
+    for c in ("onay_tarihi", "islem_tarihi", "termin", "gelis", "numune_termin",
+              "test1", "test2", "test3", "test4", "test5", "test6"):
+        d[c] = d[c].map(_tarih_duzelt).astype("datetime64[ns]")
+    for c in ("musteri", "kalip_kodu", "firma", "neden", "ebat", "bolster", "durum", "numune"):
+        d[c] = d[c].astype("string").str.strip().str.upper()
+    kod = d["kalip_kodu"].str.extract(r"^[A-Z]*0*(\d+)(?:-(\d+))?")
+    d["kalip"] = pd.to_numeric(kod[0], errors="coerce").astype("Int64")     # kalıp kayıtlarındaki numara
+    d["no"] = pd.to_numeric(d["no"], errors="coerce").astype("Int64")
     return d.reset_index(drop=True)
 
 
