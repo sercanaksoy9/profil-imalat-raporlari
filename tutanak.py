@@ -77,9 +77,43 @@ def aksiyonlar(ekip, tarih):
     return tek
 
 
-def olustur(ekip, tarih=None):
+GENEL = {"alarm": "KRİTİK", "dikkat": "İZLEMEDE", "normal": "NORMAL"}
+
+
+def sonuc(ekip, tarih, sayim, aks, senkron=None):
+    """Toplantı sonucu (akşam özeti şablonu): genel karar, bölüm bazlı tek satır
+    sonuç, açık aksiyon özeti, bir sonraki toplantı ve veri durumu."""
+    genel = "alarm" if sayim["alarm"] else "dikkat" if sayim["dikkat"] else "normal"
+    alarm = [a.oda for a in ekip if a.durum == "alarm"]
+    dikkat = [a.oda for a in ekip if a.durum == "dikkat"]
+    parca = []
+    if alarm:
+        parca.append(f"{len(alarm)} bölüm alarmda ({', '.join(alarm)})")
+    if dikkat:
+        parca.append(f"{len(dikkat)} bölüm dikkatte ({', '.join(dikkat)})")
+    yuksek = sum(a["oncelik"] == "Yüksek" for a in aks)
+    if aks:
+        parca.append(f"{len(aks)} aksiyon açıldı, {yuksek} tanesi yüksek öncelikli, "
+                     f"ilk termin {min(a['termin'] for a in aks):%d.%m.%Y}")
+    bolum = []
+    for a in ekip:
+        sapma = next((b.metin for b in sorted(a.bulgular, key=lambda b: -ajanlar.DURUMLAR.index(b.durum)
+                                               if b.durum in ajanlar.DURUMLAR else 0)
+                      if b.durum in ("alarm", "dikkat")), "")
+        bolum.append({"oda": a.oda, "durum": a.durum,
+                      "sonuc": a.gorev_sonuc or f"{a.kpi_ad} {a.kpi_deger}", "sapma": sapma})
+    return {"genel": genel, "genel_ad": GENEL[genel],
+            "karar": ("; ".join(parca) + ".") if parca else "Tüm bölümler normal, aksiyon gerekmiyor.",
+            "bolum": bolum,
+            "sonraki": f"{_is_gunu_sonra(tarih, 1):%d.%m.%Y} {TOPLANTI_SAATI}",
+            "senkron": senkron or "–"}
+
+
+def olustur(ekip, tarih=None, senkron=None):
+    """senkron: son veri güncellemesi (metin, İstanbul saati)."""
     tarih = pd.Timestamp(tarih or pd.Timestamp.now(tz="Europe/Istanbul").date())
     sayim = {d: sum(a.durum == d for a in ekip) for d in ("alarm", "dikkat", "normal")}
+    aks = aksiyonlar(ekip, tarih)
     return {
         "tarih": tarih, "saat": TOPLANTI_SAATI, "yer": "Sanal Ofis · Toplantı odası",
         "yoneten": "Üretim Müdürü (sanal)",
@@ -91,7 +125,8 @@ def olustur(ekip, tarih=None):
         "alarmlar": [(a.oda, b.durum, b.metin) for a in ekip for b in
                      sorted(a.bulgular, key=lambda b: -ajanlar.DURUMLAR.index(b.durum)
                             if b.durum in ajanlar.DURUMLAR else 0) if b.durum in ("alarm", "dikkat")],
-        "aksiyonlar": aksiyonlar(ekip, tarih),
+        "aksiyonlar": aks,
+        "sonuc": sonuc(ekip, tarih, sayim, aks, senkron),
         # olumlu gelişmeler: kıyası olan ve normal kalan bulgular
         "izlenecek": [(a.oda, b.metin) for a in ekip for b in a.bulgular
                       if b.durum == "normal" and "→" in b.metin][:6],
@@ -120,6 +155,17 @@ def metin(t):
           for i, a in enumerate(t["aksiyonlar"], 1)] or ["Aksiyon yok."]
     if t["izlenecek"]:
         s += ["", "**5. Normal seyreden göstergeler**"] + [f"• {oda}: {m}" for oda, m in t["izlenecek"]]
+    s += ["", sonuc_metin(t["sonuc"])]
+    return "\n".join(s)
+
+
+def sonuc_metin(r):
+    """6. bölüm: toplantı sonucu (Markdown)."""
+    s = ["**6. Toplantı sonucu**",
+         f"{ISARET[r['genel']]} Genel değerlendirme: **{r['genel_ad']}**. {r['karar']}"]
+    for b in r["bolum"]:
+        s.append(f"{ISARET[b['durum']]} {b['oda']}: {b['sonuc']}" + (f" · Sapma: {b['sapma']}" if b["sapma"] else ""))
+    s.append(f"Bir sonraki toplantı: {r['sonraki']} · Son veri güncellemesi: {r['senkron']}")
     return "\n".join(s)
 
 
@@ -228,6 +274,19 @@ def pdf(t, renk):
         ti = Table([[P(oda), P(mt)] for oda, mt in t["izlenecek"]], colWidths=[28 * mm, 152 * mm])
         ti.setStyle(TableStyle(taban))
         hikaye.append(ti)
+
+    r = t["sonuc"]
+    hikaye.append(P("6. Toplantı sonucu", "h"))
+    ts = [[P("Genel değerlendirme", "pb"), P(r["genel_ad"], "pb"), P(r["karar"])]]
+    renkli = [("BACKGROUND", (1, 0), (1, 0), acik(r["genel"]))]
+    for i, b in enumerate(r["bolum"], 1):
+        ts.append([P(b["oda"]), P(DURUM_ADI[b["durum"]], "pb"),
+                   P(b["sonuc"] + (f" · Sapma: {b['sapma']}" if b["sapma"] else ""))])
+        renkli.append(("BACKGROUND", (1, i), (1, i), acik(b["durum"])))
+    ts.append([P("Sonraki toplantı", "pb"), P(r["sonraki"]), P(f"Son veri güncellemesi: {r['senkron']}")])
+    tsn = Table(ts, colWidths=[30 * mm, 22 * mm, 128 * mm])
+    tsn.setStyle(TableStyle(taban + renkli + [("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor(INK))]))
+    hikaye.append(tsn)
 
     hikaye += [Spacer(1, 10 * mm)]
     imza = Table([[P("Hazırlayan", "k"), P("Onaylayan", "k")],
