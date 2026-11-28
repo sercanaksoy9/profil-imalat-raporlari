@@ -165,7 +165,7 @@ def _tutanak_pdf(anahtar, _t):
     return tutanak.pdf(_t, DURUM_RENK)
 
 
-tt = tutanak.olustur(ekip)
+tt = tutanak.olustur(ekip, senkron=tarih_saat(son_degisme) if son_degisme else None)
 tt_metin = tutanak.metin(tt)
 with st.container(border=True, key="tutanak"):
     sol, sag = st.columns([3, 1], vertical_alignment="center")
@@ -182,6 +182,21 @@ with st.container(border=True, key="tutanak"):
         } for a in tt["aksiyonlar"]]), hide_index=True, width="stretch")
     with st.expander("Tutanağın tamamı"):
         st.markdown(tt_metin.replace("\n", "  \n"))
+
+# Toplantı sonucu: akşam özeti şablonu (zamanlanmış 18:30 görevinin gönderdiği sonuç)
+ts = tt["sonuc"]
+with st.container(border=True, key="toplanti_sonucu"):
+    st.markdown(f"#### ✅ Toplantı sonucu · {tt['tarih']:%d.%m.%Y}")
+    st.markdown(
+        f'<div style="border-left:5px solid {r[ts["genel"]]};background:{r[ts["genel"]]}14;'
+        f'padding:8px 12px;border-radius:8px;margin-bottom:6px">'
+        f'<b>Genel değerlendirme: {e(ts["genel_ad"])}</b><br>{e(ts["karar"])}</div>'
+        '<ul class="gundem">' + "".join(
+            f'<li><span style="color:{r[b["durum"]]}">●</span> <b>{e(b["oda"])}:</b> {e(b["sonuc"])}'
+            + (f'<br><span style="color:#6b7585">Sapma: {e(b["sapma"])}</span>' if b["sapma"] else "")
+            + "</li>" for b in ts["bolum"]) + "</ul>", unsafe_allow_html=True)
+    st.caption(f"Bir sonraki toplantı: {ts['sonraki']} · Son veri güncellemesi: {ts['senkron']} · "
+               "Bu sonuç her akşam 18:30'da tutanakla birlikte gönderilir.")
 st.markdown("#### Odalar")
 
 with st.container(key="ofis_kat"):

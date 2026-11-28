@@ -550,13 +550,16 @@ if __name__ == "__main__":
     for anahtar in RAPORLAR:
         yol = raporlar.bulut_dosyasi(anahtar)
         tablolar[anahtar] = pd.read_parquet(yol) if yol.exists() else None
-    t = tutanak.olustur(ofis(tablolar))
+    bilgi = _veri.bulut_bilgisi().get("raporlar", {})
+    senkron = None
+    if bilgi:
+        en_son = max(v.get("degisme", 0) for v in bilgi.values())
+        senkron = f"{pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}"
+    t = tutanak.olustur(ofis(tablolar), senkron=senkron)
     print(tutanak.metin(t))
     if len(sys.argv) > 1:
         from ortak import DURUM_RENK
         Path(sys.argv[1]).write_bytes(tutanak.pdf(t, DURUM_RENK))
         print(f"\nPDF: {sys.argv[1]}")
-    bilgi = _veri.bulut_bilgisi().get("raporlar", {})
-    if bilgi:
-        en_son = max(v.get("degisme", 0) for v in bilgi.values())
-        print(f"Son senkron verisi: {pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}")
+    if senkron:
+        print(f"Son senkron verisi: {senkron}")
