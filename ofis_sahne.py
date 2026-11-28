@@ -14,7 +14,7 @@ import ajanlar
 from ortak import DURUM_RENK, PALET, SONUK, YAZI, ZEMIN
 
 SABLON = Path(__file__).with_name("ofis_sahne.html")
-YUKSEKLIK = 600
+YUKSEKLIK = 1060
 
 
 def veri(ekip):
