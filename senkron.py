@@ -33,6 +33,10 @@ def git(*arg):
 
 
 def main(zorla=False):
+    if not veri.excel_klasoru_var_mi():
+        yaz("ALBOND RAPORLAR klasörü bu bilgisayarda yok; senkron yapılmadı")
+        return 0
+    yaz(f"Klasör: {veri.veri_klasoru()}")
     # Senkron birden çok bilgisayarda çalışabilir: önce diğerinin gönderdiğini al
     cek = git("pull", "--rebase", "--autostash", "-q")
     if cek.returncode != 0:

@@ -2,8 +2,10 @@
 
 Veri klasörü (öncelik sırasıyla):
 1. URETIM_VERI_KLASORU ortam değişkeni
-2. OneDrive'daki ALBOND RAPORLAR klasörü (bu bilgisayar)
-3. Uygulamanın yanındaki 'veri' klasörü (bulut kopyası)
+2. Uygulamanın yanındaki klasor.txt (tek satır: klasör yolu, bu bilgisayara özel)
+3. OneDrive/ALBOND RAPORLAR: iki bilgisayarın ortak, tek klasörü
+4. Eski yerler (Masaüstü altı), taşıma bitene kadar yedek
+5. Uygulamanın yanındaki 'veri' klasörü (bulut kopyası)
 
 Pres üretim kayıtları, klasördeki en yeni *DASHBOARD*.xlsx dosyasının
 'Temiz veri' sayfasından okunur ('Eski' adlı klasörler atlanır).
@@ -18,19 +20,36 @@ import pandas as pd
 pd.set_option("io.excel.xlsx.reader", "calamine")
 
 UYGULAMA_KLASORU = Path(__file__).resolve().parent
-VARSAYILAN_KLASOR = Path(r"C:\Users\seco_\OneDrive\Masaüstü\ALBOND RAPORLAR")
-# Hangi Windows kullanıcısında çalışırsa çalışsın (seco_, nb, ...) kendi OneDrive yolu
-EV_KLASORU = Path.home() / "OneDrive" / "Masaüstü" / "ALBOND RAPORLAR"
+# Tek ayar: iki bilgisayar da (seco_, nb) aynı OneDrive klasörünü okur
+ALBOND_KLASORU = Path.home() / "OneDrive" / "ALBOND RAPORLAR"
+# Taşıma öncesi yerler; klasör OneDrive kökünde değilse bunlara bakılır
+ESKI_YERLER = [Path.home() / "OneDrive" / "Masaüstü" / "SERCAN" / "ALBOND RAPORLAR",
+               Path.home() / "OneDrive" / "Masaüstü" / "ALBOND RAPORLAR"]
+AYAR_DOSYASI = UYGULAMA_KLASORU / "klasor.txt"
 PRES_ADI = {"6''": '6"', "8''": '8"'}
 
 
-def veri_klasoru():
+def _ayardaki_yol():
     aday = os.environ.get("URETIM_VERI_KLASORU")
-    for yol in (Path(aday) if aday else None, EV_KLASORU, VARSAYILAN_KLASOR,
-                UYGULAMA_KLASORU / "veri"):
+    if aday:
+        return Path(aday)
+    try:
+        satir = AYAR_DOSYASI.read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        return None
+    return Path(satir.strip('"')) if satir else None
+
+
+def veri_klasoru():
+    for yol in (_ayardaki_yol(), ALBOND_KLASORU, *ESKI_YERLER):
         if yol and yol.exists():
             return yol
     return UYGULAMA_KLASORU / "veri"
+
+
+def excel_klasoru_var_mi():
+    """Bu bilgisayarda ALBOND RAPORLAR bulundu mu (yoksa bulut kopyası okunur)."""
+    return veri_klasoru() != UYGULAMA_KLASORU / "veri"
 
 
 def _eski_mi(yol, kok):
