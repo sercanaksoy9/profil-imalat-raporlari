@@ -19,6 +19,8 @@ TEK_RENK = PALET[0]
 ZEMIN = "#f4f5f2"      # sayfa / grafik zemini (çubuklar arası boşluk rengi)
 SONUK = "#a3abb8"      # "geri kalanı" gibi ikincil kalemler
 YAZI = "#3d4654"       # grafik üstü değer etiketleri
+# Sanal ofis agent durumları (paletten)
+DURUM_RENK = {"normal": PALET[5], "dikkat": PALET[3], "alarm": PALET[7], "veri yok": SONUK}
 
 TEMA_CSS = """
 <style>
