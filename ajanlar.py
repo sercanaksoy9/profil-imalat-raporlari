@@ -9,6 +9,7 @@ Bu modül Streamlit'e bağlı değildir; tablolar dışarıdan verilir. Böylece
 ileride aynı agentlar zamanlanmış bir görevden de çalıştırılabilir
 (ör. günlük özetin mesaj olarak gönderilmesi: `gunluk_ozet`).
 """
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,6 +35,7 @@ ESIK = {
     "boya_kg_saat":  {"dikkat": 10, "alarm": 20, "tur": "%", "yon": -1},
     "boya_g_m2":     {"dikkat": 10, "alarm": 25, "tur": "%", "yon": +1},
     "ay_tahmini":    {"dikkat": 5, "alarm": 15, "tur": "%", "yon": -1},
+    "yillik_kg":     {"dikkat": 5, "alarm": 15, "tur": "%", "yon": -1},   # yılbaşından bugüne, geçen yıl aynı dönem
     "devamsizlik":   {"dikkat": 2.0, "alarm": 4.0, "tur": "puan", "yon": +1},
 }
 KADRO_DOLULUK = {"dikkat": 0.90, "alarm": 0.80}   # norm kadro doluluğu bunun altına inerse
@@ -73,6 +75,8 @@ class AjanRaporu:
     gorev: str = ""           # agent'ın düzenli görevi
     gorev_sonuc: str = ""     # görevin kısa sonucu (ofiste konuşma balonu)
     bulgular: list = field(default_factory=list)
+    ek: list = field(default_factory=list)      # ek KPI satırları: {"ad", "deger", "not"}
+    yillik: list = field(default_factory=list)  # masadaki yıllık grafik: {"yil", "ton", "bu"}
 
     @property
     def durum(self):
@@ -281,6 +285,25 @@ def ay_sonu_tahmini(gunluk):
             "tahmin": simdiye / gecen * toplam if gecen else None}
 
 
+def yillik_kiyas(kg):
+    """Yılbaşından bugüne (kapanan aylar) her yılın aynı dönem toplamı ve yıl toplamı.
+    kg: aylık toplam pres üretimi (index ayın ilk günü)."""
+    if kg.empty:
+        return None
+    son = kg.index.max()
+    satir = []
+    for y in sorted(set(kg.index.year)):
+        s = kg[kg.index.year == y]
+        donem = s[s.index.month <= son.month]
+        satir.append({"yil": y, "donem": donem.sum(), "donem_ay": len(donem),
+                      "toplam": s.sum(), "ay_sayisi": len(s)})
+    return {"yil": son.year, "ay": son.month, "satir": satir}
+
+
+def _donem_adi(ay):
+    return AY[0][:3] + "–" + AY[ay - 1][:3] if ay > 1 else AY[0]
+
+
 def planlama_ajani(aylik, gunluk=None):
     """Görev: ay içi gidişattan ay sonu tonaj tahmini, hedefle (yoksa önceki
     3 ay ortalamasıyla) farkı."""
@@ -330,12 +353,52 @@ def planlama_ajani(aylik, gunluk=None):
         h_onceki = hiz[hiz.index < son].tail(3)
         durum, sapma = degerlendir("aylik_kg_saat", hiz[son], h_onceki.mean() if len(h_onceki) else None)
         r.ekle(durum, f"Verim {_s(hiz[son])} kg/saat, önceki 3 ay ort. {_s(h_onceki.mean())} → {sapma}.")
+    _yillik(r, kg, t)
     for pres in ('6"', '8"'):
         p = _aylik_seri(aylik, pres, "kg/ay")
         if son in p.index and kg[son]:
             r.ekle("normal", f"{pres} payı %{_s(p[son] / kg[son] * 100)} ({_s(p[son])} kg).")
     r.gorev_sonuc = r.gorev_sonuc or f"{_ay(son)}: {_s(kg[son] / 1000, 1)} ton"
     return r
+
+
+def _yillik(r, kg, t=None):
+    """Planlama: bu yılın yılbaşından bugüne üretimi, önceki yılların aynı dönemi ve yıl toplamları."""
+    y = yillik_kiyas(kg)
+    if not y:
+        return
+    satir = {s["yil"]: s for s in y["satir"]}
+    bu = satir[y["yil"]]
+    donem = f"{_donem_adi(y['ay'])} {y['yil']}"
+    tam = [s for s in y["satir"] if s["yil"] < y["yil"] and s["donem_ay"] == y["ay"]]   # aynı dönemi eksiksiz olanlar
+    r.yillik = [{"yil": s["yil"], "ton": round(float(s["donem"]) / 1000, 1), "bu": s["yil"] == y["yil"]}
+                for s in tam + [bu]]
+    gecen = satir.get(y["yil"] - 1)
+    gecen = gecen if gecen in tam else None
+    sapma = None
+    if gecen:
+        durum, sapma = degerlendir("yillik_kg", bu["donem"], gecen["donem"])
+        kiyaslar = "; ".join(f"{s['yil']} aynı dönem {_s(s['donem'] / 1000, 1)} ton → "
+                             f"{degerlendir('yillik_kg', bu['donem'], s['donem'])[1]}" for s in reversed(tam))
+        r.ekle(durum, f"Yılbaşından bugüne ({donem}) {_s(bu['donem'] / 1000, 1)} ton; {kiyaslar}.")
+    r.ek.append({"ad": f"Yılbaşından bugüne ({donem})", "deger": f"{_s(bu['donem'] / 1000, 1)} ton",
+                 "not": (f"{gecen['yil']} aynı dönem {_s(gecen['donem'] / 1000, 1)} ton → {sapma}"
+                         if gecen else "önceki yıl kıyası yok")})
+    toplamlar = ", ".join(f"{s['yil']} {_s(s['toplam'] / 1000, 1)} ton"
+                          + (f" ({s['ay_sayisi']} ay)" if s["ay_sayisi"] < 12 else "")
+                          for s in y["satir"] if s["yil"] < y["yil"])
+    metin = f"Yıl toplamları: {toplamlar}."
+    if gecen and satir[gecen["yil"]]["ay_sayisi"] == 12:
+        simdi = bu["donem"] + (t["simdiye"] if t and t.get("ay") is not None
+                               and pd.Timestamp(t["ay"]).year == y["yil"] else 0)
+        kalan = satir[gecen["yil"]]["toplam"] - simdi
+        kalan_ay = 12 - y["ay"]
+        if kalan <= 0:
+            metin += f" {y['yil']} şimdiden {gecen['yil']} toplamını {_s(-kalan / 1000, 1)} ton geçti."
+        elif kalan_ay:
+            metin += (f" {gecen['yil']} toplamını geçmek için {_s(kalan / 1000, 1)} ton kaldı "
+                      f"(kalan {kalan_ay} ayda aylık {_s(kalan / 1000 / kalan_ay, 1)} ton).")
+    r.ekle("normal", metin)
 
 
 def enerji_ajani(enerji):
@@ -508,6 +571,41 @@ def ofis(tablolar, bugun=None):
         tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
         ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun),
     ]
+
+
+# Çaycı: görev ekibi motive etmek. Olumlu gelişmeleri bulgulardan seçer (kural tabanlı).
+AZ_IYI = re.compile(r"fire|devamsız|kWh|\$/ton|g/m²|duruş|sarfiyat", re.I)   # bunlarda düşüş iyidir
+SAPMA_DESEN = re.compile(r"→\s*([+−-])%?([\d.,]+)\s*(puan)?")
+CAYCI_GENEL = ["Çaylar taze demlendi, kolay gelsin! ☕", "Bir çay molası iyi gelir, sonra devam! 🫖",
+               "Emeğinize sağlık, çayınız benden! ☕"]
+
+
+def cayci_sozleri(raporlar_):
+    """Çaycının masalarda söyleyeceği motive edici sözler: önceki dönemden iyi giden
+    göstergeler, yıllık gidişat ve genel sözler."""
+    soz = []
+    for r in raporlar_:
+        for b in r.bulgular:
+            if b.durum != "normal":
+                continue
+            m = SAPMA_DESEN.search(b.metin)
+            if not m or m.group(2).strip(".,") in ("0", "0,0") or b.metin.startswith("Yılbaşından"):
+                continue
+            azaldi = m.group(1) in "−-"
+            if azaldi != bool(AZ_IYI.search(b.metin)):
+                continue                       # iyileşme değil
+            bas = re.split(r", |; | \(", b.metin)[0].strip().rstrip(":")
+            sayi = m.group(2).rstrip(".,")
+            fark = f"{sayi} puan" if m.group(3) else f"%{sayi}"
+            soz.append(f"Bravo {r.ad}! {bas}, ortalamadan {fark} daha iyi. ☕")
+    for r in raporlar_:
+        for e in r.ek:
+            m = SAPMA_DESEN.search(e["not"])
+            if m and m.group(1) == "+":
+                soz.append(f"Yılbaşından beri geçen yılı %{m.group(2).rstrip('.,')} geçtik, ekibin eline sağlık! 🫖")
+    if any(r.durum == "alarm" for r in raporlar_):
+        soz.append("Alarmlar var ama bu ekip halleder, çaylar benden! ☕")
+    return soz + CAYCI_GENEL
 
 
 def gunluk_ozet(raporlar_, baslik=None):
