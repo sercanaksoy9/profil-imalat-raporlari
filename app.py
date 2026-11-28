@@ -30,9 +30,9 @@ klasor_izle()
 
 # Raporlar (başlıklar): yenisi eklendikçe bu listeye bir satır gelir
 SAYFALAR = [
-    st.Page("sayfa_ofis.py", title="Sanal Ofis", icon="🏢", url_path="sanal-ofis"),
+    st.Page("sayfa_ofis.py", title="Sanal Ofis", icon="🏢", url_path="sanal-ofis", default=True),
     st.Page("sayfa_pres_uretim.py", title="Pres Üretim Raporu", icon="🏭",
-            url_path="pres-uretim-2026", default=True),
+            url_path="pres-uretim-2026"),
     st.Page("sayfa_fire.py", title="Toplam Fire 2026", icon="♻️", url_path="toplam-fire-2026"),
     st.Page("sayfa_pres_aylik.py", title="Pres Üretimler Aylık 2023-2026", icon="📅",
             url_path="pres-uretimler-aylik"),
