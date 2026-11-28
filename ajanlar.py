@@ -50,6 +50,13 @@ PLAN_HEDEF_TON = None
 SUPHELI = {"hat_kwh_ton": 650, "kg_saat_kat": 2.5, "enerji_kat": 1.8}
 # Günlük raporda bu kadar günden eski son kayıt "dikkat" (Pazar + bayram payı)
 BAYAT_GUN = 3
+# Teknik Ofis (kalıphane değerlendirmesi): kalıp kayıtları, son TEKNIK_GUN gün
+TEKNIK_GUN = 90
+KALIP_FIRE = {"dikkat": 0.35, "alarm": 0.50}       # kalıp fire oranı (brüt ≥ KALIP_MIN_KG)
+KALIP_HIZ_DUSUS = 0.25        # kalıbın kg/saat'i önceki 12 ayın kendi değerinden bu kadar düşükse
+KALIP_TASHIH_KAYIT = 3        # dönemde bu kadar kusur notu (açıklama) → tashih adayı
+KALIP_KUSUR = re.compile(r"BOZUK|BOZUL|ÇİZGİ|ÇIZGI|GÖNYE|ÖLÇÜ|BOMBE|DAMAR|DALGA|ÇATLAK|YIRTIL|FİGÜR|ÇEKME|KULAK|"
+                         r"BASIYOR|KAMBUR|EĞRİ", re.I)
 
 AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos",
       "Eylül", "Ekim", "Kasım", "Aralık"]
@@ -209,6 +216,88 @@ def kalip_fire_ilk3(baskilar, gun=30):
     k["oran"] = k["fire"] / k["brut"]
     k["fazla"] = k["fire"] - k["brut"] * oran
     return (son, oran), k[k["fazla"] > 0].nlargest(3, "fazla").to_dict("records")
+
+
+def kalip_degerlendirme(baskilar, gun=TEKNIK_GUN):
+    """Kalıp bazında son `gun` gün: brüt, fire oranı, kg/saat (net/süre), kullanım
+    günü, son kullanım, kusur notları; önceki 12 ayın kg/saat'i ve önceki dönemin
+    fire oranı (kronik fire → revizyon adayı)."""
+    if baskilar is None or baskilar.empty:
+        return None
+    b = baskilar[baskilar["kalip"].notna() & (baskilar["brut_kg"] > 0)].copy()
+    if b.empty:
+        return None
+    son = b["tarih"].max()
+    bas = son - pd.Timedelta(days=gun)
+    b["kusur"] = b["aciklama"].astype("string").str.upper().str.contains(KALIP_KUSUR, na=False)
+
+    def ozet(d):
+        k = d.groupby("kalip").agg(brut=("brut_kg", "sum"), fire=("fire_kg", "sum"), net=("net_kg", "sum"),
+                                   dk=("sure_dk", "sum"), gun=("gun", "nunique"), son=("tarih", "max"),
+                                   kusur=("kusur", "sum"))
+        k["oran"] = k["fire"] / k["brut"]
+        k["kg_saat"] = (k["net"] / (k["dk"] / 60)).where(k["dk"] > 0)
+        return k
+    simdi = ozet(b[b["tarih"] > bas])
+    once = ozet(b[(b["tarih"] <= bas) & (b["tarih"] > bas - pd.Timedelta(days=365))])
+    onceki_donem = ozet(b[(b["tarih"] <= bas) & (b["tarih"] > bas - pd.Timedelta(days=gun))])
+    simdi["kg_saat_once"] = once["kg_saat"].where(once["brut"] >= KALIP_MIN_KG).reindex(simdi.index)
+    simdi["oran_once"] = onceki_donem["oran"].where(onceki_donem["brut"] >= KALIP_MIN_KG).reindex(simdi.index)
+    tum_son = b.groupby("kalip")["tarih"].max()
+    return {"son": son, "gun": gun, "kalip": simdi, "genel_oran": simdi["fire"].sum() / simdi["brut"].sum(),
+            "atil": int((tum_son < son - pd.Timedelta(days=180)).sum()), "toplam_kalip": len(tum_son)}
+
+
+def teknik_ajani(baskilar):
+    """Görev: kalıphane değerlendirmesi. Yüksek fireli ve hızı düşen kalıpları sıralar,
+    tashih (kusur notu tekrarı) ve revizyon (iki dönemdir yüksek fire) adaylarını çıkarır."""
+    r = AjanRaporu("teknik", "Teknik Ofis Şefi", "Teknik Ofis", "📐", "sayfa_kalip.py",
+                   kpi_ad=f"Sorunlu kalıp (son {TEKNIK_GUN} gün)", gorev="Kalıphane değerlendirmesi")
+    d = kalip_degerlendirme(baskilar)
+    if not d:
+        return r
+    k, oran = d["kalip"], d["genel_oran"]
+    r.veri_tarihi = _gun(d["son"])
+    yeterli = k["brut"] >= KALIP_MIN_KG
+    yuksek = yeterli & (k["oran"] >= KALIP_FIRE["dikkat"])
+    hiz = yeterli & k["kg_saat_once"].notna() & (k["kg_saat"] < k["kg_saat_once"] * (1 - KALIP_HIZ_DUSUS))
+    tashih = k["kusur"] >= KALIP_TASHIH_KAYIT
+    revizyon = yuksek & (k["oran_once"] >= KALIP_FIRE["dikkat"])
+    sorunlu = k[yuksek | hiz | tashih].copy()
+    sorunlu["fazla"] = sorunlu["fire"] - sorunlu["brut"] * oran
+    sorunlu = sorunlu.sort_values("fazla", ascending=False)
+    r.kpi_deger = f"{len(sorunlu)} kalıp"
+    r.kpi_not = f"{len(k)} aktif kalıp · dönem firesi %{_s(oran * 100, 1)}"
+    r.ek.append({"ad": "Tashih / revizyon adayı", "deger": f"{int(tashih.sum())} / {int(revizyon.sum())}",
+                 "not": f"{d['atil']} kalıp 6 aydır basılmadı (toplam {d['toplam_kalip']})"})
+    for kod, s in sorunlu.head(6).iterrows():
+        neden = []
+        if revizyon.get(kod):
+            neden.append(f"revizyon adayı (önceki {TEKNIK_GUN} gün de %{_s(s['oran_once'] * 100)})")
+        elif tashih.get(kod):
+            neden.append(f"tashih adayı ({int(s['kusur'])} kusur notu)")
+        if hiz.get(kod):
+            neden.append(f"hız düşüşü ({_s(s['kg_saat_once'])} → {_s(s['kg_saat'])} kg/saat)")
+        durum = ("alarm" if revizyon.get(kod) or (s["oran"] >= KALIP_FIRE["alarm"] and s["brut"] >= 2 * KALIP_MIN_KG)
+                 else "dikkat")
+        r.ekle(durum, f"Kalıp {kod}: fire %{_s(s['oran'] * 100)} ({_s(s['fire'])} / {_s(s['brut'])} kg brüt), "
+                      f"{_s(s['kg_saat'])} kg/saat, {int(s['gun'])} gün basıldı, son {_gun(s['son'])}"
+                      + (" → " + "; ".join(neden) if neden else "") + ".")
+    if len(sorunlu) > 6:
+        r.ekle("dikkat", f"{len(sorunlu) - 6} sorunlu kalıp daha: "
+                         + ", ".join(str(x) for x in sorunlu.index[6:16]) + ".")
+    if tashih.any():
+        r.ekle("dikkat", "Tashih adayları (kusur notu tekrarı): " + ", ".join(
+            f"{x} ({int(k.at[x, 'kusur'])})" for x in k[tashih].sort_values("kusur", ascending=False).index[:8]) + ".")
+    en_cok = k.sort_values("brut", ascending=False).head(3)
+    r.ekle("normal", "En çok basılan kalıplar: " + ", ".join(
+        f"{x} ({_s(v['brut'] / 1000, 1)} ton, {int(v['gun'])} gün, fire %{_s(v['oran'] * 100)})"
+        for x, v in en_cok.iterrows()) + ".")
+    if not len(sorunlu):
+        r.ekle("normal", f"Son {TEKNIK_GUN} günde sorunlu kalıp yok.")
+    r.gorev_sonuc = (f"{len(sorunlu)} sorunlu kalıp, {int(revizyon.sum())} revizyon / {int(tashih.sum())} tashih adayı"
+                     + (f"; ilk: {', '.join(str(x) for x in sorunlu.index[:3])}" if len(sorunlu) else ""))
+    return r
 
 
 def fire_ajani(fire, bugun, baskilar=None):
@@ -570,6 +659,7 @@ def ofis(tablolar, bugun=None):
         enerji_ajani(tablolar.get("enerji")),
         tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
         ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun),
+        teknik_ajani(tablolar.get("kalip_kayitlari")),
     ]
 
 

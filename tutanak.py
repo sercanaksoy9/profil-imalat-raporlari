@@ -40,6 +40,11 @@ AKSIYON = [
     ("ik", r"devamsızlık", "Devamsızlığı yüksek personelle görüşme yap, vardiya takviyesini planla", 2),
     ("ik", r"kadro", "Açık pozisyonlar için işe alım talebini güncelle", 5),
     ("ik", r"avans", "Avans izindeki personelin izin planını netleştir", 5),
+    ("teknik", r"revizyon", "Revizyon adayı kalıbı kalıphaneye çek; revizyon ya da yeni kalıp kararını ver", 3),
+    ("teknik", r"Tashih adayları|tashih adayı", "Tashih adayı kalıpları kalıphanede kontrol et (tashih / nitrasyon)", 2),
+    ("teknik", r"hız düşüşü", "Hızı düşen kalıpta yatak ve köprü aşınmasını ölç", 3),
+    ("teknik", r"sorunlu kalıp daha", "Kalan sorunlu kalıpları haftalık kalıphane toplantısında gözden geçir", 5),
+    ("teknik", r"fire", "Yüksek fireli kalıpta biyet boyu, kalıp sıcaklığı ve çıkış hızını kontrol et", 2),
 ]
 TOPLANTI_SAATI = "18:30"
 
