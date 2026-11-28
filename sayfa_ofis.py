@@ -159,6 +159,19 @@ st.markdown(
 ofis_sahne.ciz(ekip)
 
 
+st.markdown("#### Odalar")
+
+with st.container(key="ofis_kat"):
+    odalar = ekip + [None]          # son hücre: toplantı odası
+    for i in range(0, len(odalar), 3):
+        for kolon, a in zip(st.columns(3, gap="medium"), odalar[i:i + 3]):
+            with kolon:
+                if a is not None:
+                    oda_ciz(a)
+                else:
+                    toplanti_odasi(ekip)
+
+
 # Günlük değerlendirme toplantısı tutanağı (akşam 18:30 özetiyle aynı içerik)
 @st.cache_data(show_spinner=False)
 def _tutanak_pdf(anahtar, _t):
@@ -197,14 +210,3 @@ with st.container(border=True, key="toplanti_sonucu"):
             + "</li>" for b in ts["bolum"]) + "</ul>", unsafe_allow_html=True)
     st.caption(f"Bir sonraki toplantı: {ts['sonraki']} · Son veri güncellemesi: {ts['senkron']} · "
                "Bu sonuç her akşam 18:30'da tutanakla birlikte gönderilir.")
-st.markdown("#### Odalar")
-
-with st.container(key="ofis_kat"):
-    odalar = ekip + [None]          # son hücre: toplantı odası
-    for i in range(0, len(odalar), 3):
-        for kolon, a in zip(st.columns(3, gap="medium"), odalar[i:i + 3]):
-            with kolon:
-                if a is not None:
-                    oda_ciz(a)
-                else:
-                    toplanti_odasi(ekip)
