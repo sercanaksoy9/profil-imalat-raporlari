@@ -24,22 +24,20 @@ DURUM_RENK = {"normal": PALET[5], "dikkat": PALET[3], "alarm": PALET[7], "veri y
 
 TEMA_CSS = """
 <style>
-/* ===== Kurumsal site başlığı: beyaz üst bar, logo + yatay menü ===== */
-[data-testid="stHeader"] { background: #ffffff; border-bottom: 1px solid #e1e4e8;
-  box-shadow: 0 1px 6px rgba(35, 43, 55, .05); height: 4.4rem; }
+/* Üst menü şeridi */
+[data-testid="stHeader"] { background: #f4f5f2; border-bottom: 1px solid #e1e4e8; }
 [data-testid="stAppDeployButton"] { display: none; }
-[data-testid="stHeaderLogo"], [data-testid="stHeader"] img { height: 2.6rem !important;
-  max-height: 2.6rem !important; width: auto !important; }
-/* Üst menü öğeleri: sekme gibi, seçili olanın altı mavi çizgi */
-[data-testid="stTopNavLink"], [data-testid="stTopNavDropdownLink"] { border-radius: 8px; }
-[data-testid="stTopNavLink"] span { color: #3d4654; font-weight: 600; font-size: .92rem; }
-[data-testid="stTopNavLink"][aria-current="page"],
-[data-testid="stTopNavLink"]:has([data-testid="stTopNavLinkActive"]) {
-  background: #e3ecf8; box-shadow: inset 0 -2px 0 #2f6fbf; }
-[data-testid="stTopNavLink"][aria-current="page"] span { color: #1f4f8f; }
-.block-container { padding-top: 5.2rem; max-width: 1400px; }
-[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
-[data-testid="stExpandSidebarButton"] { display: none; }
+.block-container { padding-top: 3.6rem; max-width: 1500px; }
+/* Logo: sol menünün üstünde, okunur boyda */
+[data-testid="stSidebarHeader"] img, [data-testid="stHeaderLogo"] { height: 2.4rem !important; max-height: 2.4rem !important; width: auto !important; }
+
+[data-testid="stSidebar"] { background: #eceee9; border-right: 1px solid #e1e4e8; }
+/* Sol sayfa menüsü (masaüstü) */
+[data-testid="stSidebarNav"] a { border-radius: 8px; padding: 6px 10px; margin: 1px 0; }
+[data-testid="stSidebarNav"] a span { color: #3d4654; font-weight: 500;
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+[data-testid="stSidebarNav"] a[aria-current="page"] { background: #e3ecf8; }
+[data-testid="stSidebarNav"] a[aria-current="page"] span { color: #1f4f8f; font-weight: 700; }
 
 /* Alt bilgi (footer) */
 .albond-alt { margin-top: 3rem; padding: 22px 4px 6px 4px; border-top: 1px solid #e1e4e8;
@@ -102,9 +100,7 @@ h4 { color: #2b3340 !important; font-weight: 700 !important; }
 
 /* ===== TELEFON (≤ 640 px): sade, tek sütun, büyük KPI ===== */
 @media (max-width: 640px) {
-  .block-container { padding: 4.8rem .7rem 2.5rem .7rem !important; }
-  [data-testid="stHeader"] { height: 3.8rem; }
-  [data-testid="stHeaderLogo"], [data-testid="stHeader"] img { height: 2.1rem !important; }
+  .block-container { padding: 3.3rem .7rem 2.5rem .7rem !important; }
   .albond-bant { padding: 8px 12px; margin-bottom: .5rem; border-radius: 8px; }
   .albond-bant .marka { font-size: .85rem; }
   .albond-bant .marka span { display: none; }
