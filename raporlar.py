@@ -246,7 +246,11 @@ def _baslik_satiri(d, *kelimeler):
 
 
 def _sutun(hucre, *kelimeler):
-    return next((j for h, j in hucre.items() if all(k in h for k in kelimeler)), None)
+    """Kelimelerin hepsini içeren sütun; ilk kelimeyle BAŞLAYAN başlık önceliklidir
+    ('net uretim' → 'Pres Net Üretim (Kg)' değil 'Net Üretim (Kg)')."""
+    uyan = [(h, j) for h, j in hucre.items() if all(k in h for k in kelimeler)]
+    bas = [j for h, j in uyan if h.startswith(kelimeler[0])]
+    return bas[0] if bas else (uyan[0][1] if uyan else None)
 
 
 TB_SUTUN = {"tarih": ("tarih",), "musteri": ("musteri",), "profil": ("profil no",),
