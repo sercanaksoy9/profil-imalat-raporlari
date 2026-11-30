@@ -143,6 +143,11 @@ def pres_kayitlari(yol):
     for k in ("brut_kg", "net_kg", "sure_dk", "biyet_adet", "durus_dk"):
         d[k] = d[k].fillna(0).clip(lower=0)
     d["fire_kg"] = (d["brut_kg"] - d["net_kg"]).clip(lower=0)
+    # 'Kalıp No Normalize' formülü bazı satırlara çekilmemiş (ör. Temmuz 2026):
+    # boşsa ham 'Kalıp No'dan tamamla
+    if "Kalıp No" in ham:
+        d["kalip"] = d["kalip"].fillna(
+            pd.to_numeric(ham.loc[d.index, "Kalıp No"], errors="coerce"))
     d["kalip"] = d["kalip"].astype("Int64")
     for k in ("operator", "durus_tipi", "musteri", "alasim", "yuzey"):
         if k in d:
