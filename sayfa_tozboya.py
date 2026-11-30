@@ -247,15 +247,18 @@ with sekme[1]:
                 return None if bp is None or bp[k] is None or b[k] is None else sayi(b[k] - bp[k], ondalik)
 
             st.caption(f"{ay_etiketi(ab_d['ay'].min())} – {ay_etiketi(ab_d['ay'].max())} · "
-                       f"{sayi(b['m2'])} m² · {sayi(b['boya'])} kg boya"
-                       + (f" · oklar önceki {len(ab_d)} ayla kıyas" if bp else ""))
+                       f"{sayi(b['m2'])} m² · {sayi(b['boya'])} kg boya · {sayi(b['net'] / 1000, 1)} ton boyalı profil"
+                       + (f" · oklar önceki {len(ab_d)} ayla kıyas" if bp else "")
+                       + " · bu kartlar yıllık rapordaki sipariş satırlarından; üstteki üretim kartlarıyla dönem farklı olabilir")
             k = st.columns(5)
             k[0].metric("Boya sarfiyatı (g/m²)", sayi(b["g_m2"], 1), bfark("g_m2", 1),
                         delta_color="inverse", help="Harcanan boya × 1000 ÷ boyanan m²")
             k[1].metric("Verim (m²/kg boya)", sayi(b["m2_kg"], 2), bfark("m2_kg", 2),
                         help="Boyanan m² ÷ harcanan boya")
             k[2].metric("Boya (kg/ton profil)", sayi(b["kg_ton"], 1), bfark("kg_ton", 1),
-                        delta_color="inverse", help=f"Ton başına {sayi(b['m2_ton'])} m² yüzey boyandı")
+                        delta_color="inverse", help=f"Harcanan boya ÷ boyalı profil (net kg) × 1000 = {sayi(b['boya'])} ÷ "
+                             f"{sayi(b['net'] / 1000, 1)} ton. Ton başına {sayi(b['m2_ton'])} m² yüzey boyandı; "
+                             f"kg/ton = g/m² × m²/ton ÷ 1000, yani profil inceldikçe (m²/ton arttıkça) yükselir.")
             k[3].metric("Hurda boya %", sayi(b["hurda_boya"], 1), bfark("hurda_boya", 1),
                         delta_color="inverse", help="Hurda boya kg ÷ harcanan boya (hurda boya girilen aylar)")
             k[4].metric("Profil hurda %", sayi(b["profil_hurda"], 2), bfark("profil_hurda", 2),
