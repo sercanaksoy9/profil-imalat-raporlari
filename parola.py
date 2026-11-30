@@ -3,15 +3,19 @@
 Şifre koda yazılmaz; Streamlit'in Secrets bölümünden okunur:
     parola = "..."            (Streamlit Cloud: App settings → Secrets)
 Bu bilgisayarda .streamlit/secrets.toml dosyasından (git'e girmez).
+Render / kendi sunucu: PAROLA ortam değişkeninden.
 Secrets'ta 'parola' tanımlı değilse şifre sorulmaz (ör. kendi bilgisayarında).
 Doğru girilen şifre tarayıcı oturumu boyunca hatırlanır.
 """
 import hmac
+import os
 
 import streamlit as st
 
 
 def _tanimli_parola():
+    if os.environ.get("PAROLA"):
+        return os.environ["PAROLA"]
     try:
         deger = st.secrets.get("parola")
     except Exception:              # secrets dosyası hiç yoksa
