@@ -5,3 +5,5 @@ openpyxl
 altair
 python-calamine
 reportlab
+python-pptx
+xlsxwriter

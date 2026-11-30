@@ -44,11 +44,12 @@ SAYFALAR = [
             url_path="toz-boya-aylik"),
     st.Page("sayfa_ik.py", title="İK", icon="👥", url_path="ik"),
     st.Page("sayfa_kalip.py", title="Kalıp Bazlı Arama", icon="🔩", url_path="kalip-arama"),
+    st.Page("sayfa_sunum.py", title="Aylık Sunum", icon="📊", url_path="aylik-sunum"),
 ]
 secili = st.navigation(SAYFALAR, position="sidebar")
 
 # Telefonda sol menü saklanıyor; onun yerine kaydırılabilir kısa menü
-KISA_AD = ["Ofis", "Pres", "Fire", "Aylık", "Enerji", "Toz Boya", "İK", "Kalıp"]
+KISA_AD = ["Ofis", "Pres", "Fire", "Aylık", "Enerji", "Toz Boya", "İK", "Kalıp", "Sunum"]
 with st.container(key="mobil_menu", horizontal=True):
     for s, ad in zip(SAYFALAR, KISA_AD):
         st.page_link(s, label=ad, icon=s.icon)
