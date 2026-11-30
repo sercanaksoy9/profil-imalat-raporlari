@@ -192,7 +192,7 @@ with sekme[5]:
 
 # ---------------------------------------------------------------------
 # Boya sarfiyatı ve kimyasal ('2026 TOZ BOYA YILLIK ÜRETİM RAPORU' dosyası)
-#   g/m² = boya kg × 1000 ÷ m²,  m²/kg = m² ÷ boya kg,  kg/ton = boya kg ÷ net ton
+#   g/m² = boya kg × 1000 ÷ m²,  m²/kg = m² ÷ boya kg,  kg/ton = boya kg ÷ (net + hurda) ton (Excel'deki "Fire Dahil Toplam Üretim")
 #   hurda boya % = hurda boya ÷ harcanan boya,  profil hurda % = hurda ÷ (net + hurda)
 #   kimyasal g/m² = takviye kg × 1000 ÷ m² (kurulum hariç, Excel'deki gibi)
 # ---------------------------------------------------------------------
@@ -214,13 +214,14 @@ def aylik_boya(detay, hurda):
 def boya_ozet(a):
     m2, net, hurda, boya = a["m2"].sum(), a["net_kg"].sum(), a["hurda_kg"].sum(), a["boya_kg"].sum()
     hb = a.dropna(subset=["hurda_boya_kg"])
-    return {"m2": m2, "net": net, "boya": boya,
+    ton = net + hurda  # fire dahil toplam üretim
+    return {"m2": m2, "net": net, "ton": ton, "boya": boya,
             "g_m2": boya * 1000 / m2 if m2 else None, "m2_kg": m2 / boya if boya else None,
-            "kg_ton": boya / net * 1000 if net else None,
+            "kg_ton": boya / ton * 1000 if ton else None,
             "hurda_boya": hb["hurda_boya_kg"].sum() / hb["boya_kg"].sum() * 100
             if hb["boya_kg"].sum() else None,
             "profil_hurda": hurda / (net + hurda) * 100 if net + hurda else None,
-            "m2_ton": m2 / net * 1000 if net else None}
+            "m2_ton": m2 / ton * 1000 if ton else None}
 
 
 def donem_ayi(aylar_):
@@ -247,15 +248,18 @@ with sekme[1]:
                 return None if bp is None or bp[k] is None or b[k] is None else sayi(b[k] - bp[k], ondalik)
 
             st.caption(f"{ay_etiketi(ab_d['ay'].min())} – {ay_etiketi(ab_d['ay'].max())} · "
-                       f"{sayi(b['m2'])} m² · {sayi(b['boya'])} kg boya"
-                       + (f" · oklar önceki {len(ab_d)} ayla kıyas" if bp else ""))
+                       f"{sayi(b['m2'])} m² · {sayi(b['boya'])} kg boya · {sayi(b['ton'] / 1000, 1)} ton boyalı profil (fire dahil)"
+                       + (f" · oklar önceki {len(ab_d)} ayla kıyas" if bp else "")
+                       + " · bu kartlar yıllık rapordaki sipariş satırlarından; üstteki üretim kartlarıyla dönem farklı olabilir")
             k = st.columns(5)
             k[0].metric("Boya sarfiyatı (g/m²)", sayi(b["g_m2"], 1), bfark("g_m2", 1),
                         delta_color="inverse", help="Harcanan boya × 1000 ÷ boyanan m²")
             k[1].metric("Verim (m²/kg boya)", sayi(b["m2_kg"], 2), bfark("m2_kg", 2),
                         help="Boyanan m² ÷ harcanan boya")
             k[2].metric("Boya (kg/ton profil)", sayi(b["kg_ton"], 1), bfark("kg_ton", 1),
-                        delta_color="inverse", help=f"Ton başına {sayi(b['m2_ton'])} m² yüzey boyandı")
+                        delta_color="inverse", help=f"Harcanan boya ÷ fire dahil boyalı profil × 1000 = {sayi(b['boya'])} ÷ "
+                             f"{sayi(b['ton'] / 1000, 1)} ton. Ton başına {sayi(b['m2_ton'])} m² yüzey boyandı; "
+                             f"kg/ton = g/m² × m²/ton ÷ 1000, yani profil inceldikçe (m²/ton arttıkça) yükselir.")
             k[3].metric("Hurda boya %", sayi(b["hurda_boya"], 1), bfark("hurda_boya", 1),
                         delta_color="inverse", help="Hurda boya kg ÷ harcanan boya (hurda boya girilen aylar)")
             k[4].metric("Profil hurda %", sayi(b["profil_hurda"], 2), bfark("profil_hurda", 2),
@@ -263,7 +267,7 @@ with sekme[1]:
 
             ab_d["etiket"] = ab_d["ay"].map(ay_etiketi)
             ab_d["g_m2"] = ab_d["boya_kg"] * 1000 / ab_d["m2"]
-            ab_d["kg_ton"] = ab_d["boya_kg"] / ab_d["net_kg"] * 1000
+            ab_d["kg_ton"] = ab_d["boya_kg"] / (ab_d["net_kg"] + ab_d["hurda_kg"]) * 1000
             ab_d["hurda_boya_yuzde"] = ab_d["hurda_boya_kg"] / ab_d["boya_kg"] * 100
             xb = alt.X("etiket:O", title=None, sort=list(ab_d["etiket"]), axis=alt.Axis(labelAngle=0))
             ip = [alt.Tooltip("etiket:N", title="Ay"), alt.Tooltip("m2:Q", title="m²", format=",.0f"),
@@ -338,7 +342,7 @@ with sekme[2]:
         km = km[(km["takviye_kg"] + km["kurulum_kg"] + km["durulama_kg"]) > 0]
         ab = aylik_boya(detay_[0], None)
         ab_d = ab[donem_ayi(ab["ay"])]
-        m2, ton = ab_d["m2"].sum(), ab_d["net_kg"].sum() / 1000
+        m2, ton = ab_d["m2"].sum(), (ab_d["net_kg"].sum() + ab_d["hurda_kg"].sum()) / 1000
         if km.empty or not m2:
             st.info("Seçili aylarda kimyasal verisi yok.")
         else:
