@@ -143,6 +143,7 @@ YESIL, AMBER = "2E8B57", "E8A33D"
 YAZI = "404040"
 YIL_RENK = [GRI3, GRI2, GRI1, KIRMIZI]          # eski yıllar gri, rapor yılı kırmızı
 FONT = "Calibri"
+VERI_TABLOSU = True        # rakamlar grafiğin altında tablo; çubuk üstü etiket yok
 KPI_EN = 1.85                                    # sağdaki KPI kartının genişliği (inç)
 KUTU_1 = [(0.3, 1.08, 9.4, 5.22)]                # tek grafikli slayt
 KUTU_2 = [(0.3, 1.04, 9.4, 2.6), (0.3, 3.72, 9.4, 2.6)]
@@ -176,7 +177,7 @@ def _kutular(n):
     return KUTU_1 if n == 1 else KUTU_2
 
 
-def _ortak_bicim(chart, baslik, bicim, eksen_bicim=None, lejant=True):
+def _ortak_bicim(chart, baslik, bicim, eksen_bicim=None, lejant=True, tablo=True):
     chart.font.name = FONT
     chart.font.size = Pt(9)
     chart.font.color.rgb = _rgb(YAZI)
@@ -199,6 +200,9 @@ def _ortak_bicim(chart, baslik, bicim, eksen_bicim=None, lejant=True):
     ca.tick_labels.font.size = Pt(8)
     ca.tick_labels.font.color.rgb = _rgb(YAZI)
     ca.has_major_gridlines = False
+    if VERI_TABLOSU and tablo:
+        _veri_tablosu_ekle(chart)
+        lejant = False                    # tablo satırları seri rengini gösterir
     chart.has_legend = lejant
     if lejant:
         chart.legend.position = XL_LEGEND_POSITION.BOTTOM
@@ -219,7 +223,25 @@ def _ortak_bicim(chart, baslik, bicim, eksen_bicim=None, lejant=True):
         f'<a:solidFill><a:srgbClr val="{GRI3}"/></a:solidFill></a:ln>'))
 
 
+def _veri_tablosu_ekle(chart):
+    """Şablondaki gibi grafiğin altında veri tablosu (seri renk anahtarlı)."""
+    pa = chart._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+    a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    tablo = parse_xml(
+        '<c:dTable xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        '<c:showHorzBorder val="1"/><c:showVertBorder val="1"/><c:showOutline val="1"/>'
+        '<c:showKeys val="1"/>'
+        f'<c:spPr><a:ln {a} w="6350"><a:solidFill><a:srgbClr val="{GRI2}"/></a:solidFill></a:ln></c:spPr>'
+        f'<c:txPr><a:bodyPr {a}/><a:lstStyle {a}/><a:p {a}><a:pPr><a:defRPr sz="700">'
+        f'<a:solidFill><a:srgbClr val="{YAZI}"/></a:solidFill></a:defRPr></a:pPr>'
+        '<a:endParaRPr lang="tr-TR"/></a:p></c:txPr></c:dTable>')
+    eksenler = [el for el in pa if el.tag in (qn("c:valAx"), qn("c:catAx"), qn("c:dateAx"), qn("c:serAx"))]
+    pa.insert(pa.index(eksenler[-1]) + 1, tablo)
+
+
 def _etiket(seri, bicim, konum=None, renk=YAZI, boyut=7.5, kalin=False):
+    if VERI_TABLOSU:
+        return
     dl = seri.data_labels
     dl.show_value = True
     dl.number_format = bicim
@@ -244,7 +266,7 @@ def _grafik_ekle(slayt, kutu, tur, kategoriler, seriler, bicim, kpi=True):
     if kpi:
         w -= KPI_EN + 0.1
     gf = slayt.shapes.add_chart(tur, Inches(x), Inches(y), Inches(w), Inches(h),
-                                _veri(kategoriler, seriler, "General" if '"' in bicim else bicim))
+                                _veri(kategoriler, seriler, "0.0%" if '"' in bicim else bicim))
     return gf.chart
 
 
@@ -302,12 +324,65 @@ def cizgi(slayt, kutu, baslik, kategoriler, ad, degerler, bicim, renk=KIRMIZI, o
     return ch
 
 
+def _bicimle(v, bicim):
+    if v is None:
+        return ""
+    ondalik = len(bicim.split(".")[1]) if "." in bicim else 0
+    return _tr(v, ondalik)
+
+
+def _alt_tablo(slayt, kutu, kategoriler, satirlar):
+    """satirlar: [((ad, değerler), biçim, renk)] — grafiğin altındaki rakam tablosu."""
+    x, y, w, h = kutu
+    n = len(kategoriler) + 1
+    tb = slayt.shapes.add_table(len(satirlar) + 1, n, Inches(x), Inches(y), Inches(w), Inches(h))
+    tb.name = "Veri tablosu"
+    t = tb.table
+    t.first_row = False
+    t.horz_banding = False
+    ilk = 1.75
+    t.columns[0].width = Inches(ilk)
+    for j in range(1, n):
+        t.columns[j].width = Inches((w - ilk) / (n - 1))
+    for i in range(len(satirlar) + 1):
+        t.rows[i].height = Inches(h / (len(satirlar) + 1))
+
+    def yaz(hucre, metin, renk=YAZI, kalin=False, hiza=PP_ALIGN.CENTER):
+        hucre.fill.solid()
+        hucre.fill.fore_color.rgb = _rgb("FFFFFF")
+        hucre.margin_left = hucre.margin_right = Inches(0.03)
+        hucre.margin_top = hucre.margin_bottom = 0
+        hucre.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf = hucre.text_frame
+        tf.text = metin
+        p = tf.paragraphs[0]
+        p.alignment = hiza
+        for r in p.runs:
+            r.font.size, r.font.bold, r.font.color.rgb, r.font.name = Pt(7), kalin, _rgb(renk), FONT
+
+    yaz(t.cell(0, 0), "")
+    for j, k in enumerate(kategoriler, 1):
+        yaz(t.cell(0, j), str(k))
+    for i, ((ad, degerler), bicim, renk) in enumerate(satirlar, 1):
+        yaz(t.cell(i, 0), "■ " + ad, renk, True, PP_ALIGN.LEFT)
+        for j, v in enumerate(degerler, 1):
+            yaz(t.cell(i, j), _bicimle(_sayi(v), bicim))
+
+
 def kombo(slayt, kutu, baslik, kategoriler, sutun_ser, cizgi_ser, sutun_bicim, cizgi_bicim,
           kpi=True):
     """Sütun (sol eksen, $/ton) + çizgi (sağ eksen, tüketim)."""
+    # İkincil eksenli grafikte gömülü veri tablosu bazı programlarda bozuk
+    # çiziliyor; rakamlar grafiğin altına ayrı bir PowerPoint tablosu olarak konur.
+    if VERI_TABLOSU:
+        x, y, w, h = kutu
+        tablo_h = 0.62
+        _alt_tablo(slayt, (x, y + h - tablo_h, w - (KPI_EN + 0.1 if kpi else 0), tablo_h), kategoriler,
+                   [(sutun_ser, sutun_bicim, KIRMIZI), (cizgi_ser, cizgi_bicim, KOYU)])
+        kutu = (x, y, w, h - tablo_h)
     ch = _grafik_ekle(slayt, kutu, XL_CHART_TYPE.COLUMN_CLUSTERED, kategoriler,
                       [sutun_ser, cizgi_ser], sutun_bicim, kpi)
-    _ortak_bicim(ch, baslik, sutun_bicim, lejant=True)
+    _ortak_bicim(ch, baslik, sutun_bicim, lejant=True, tablo=False)
     pa = ch._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
     bar = pa.find(qn("c:barChart"))
     ser2 = bar.findall(qn("c:ser"))[1]
