@@ -5,6 +5,7 @@ burada her biri bir oda kartı olarak çizilir: durum lambası (normal / dikkat 
 alarm), ana KPI ve bulgular. Toplantı odası günün gündemini toplar.
 """
 import html
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -17,6 +18,12 @@ from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
 RAPORLAR = ajanlar.RAPORLAR
 DURUM_ADI = {"normal": "Normal", "dikkat": "Dikkat", "alarm": "Alarm", "veri yok": "Veri yok"}
 GOSTER = 4          # kartta en fazla bu kadar bulgu, kalanı açılır listede
+# Agentlara verilen tek seferlik görevlerin raporları (belgeler/ klasöründe):
+# agent kodu -> [(düğme etiketi, dosya adı)]
+GOREV_RAPORLARI = {
+    "pres": [("📄 LME 2027 raporu", "LME_2027_Pazar_Raporu.pdf")],
+}
+BELGELER = Path(__file__).parent / "belgeler"
 
 st.title("🏢 Sanal Ofis")
 st.caption("Her bölümün sanal sorumlusu kendi raporunun son kaydını önceki dönemle kıyaslar: "
@@ -123,6 +130,11 @@ def oda_ciz(a):
                 st.markdown('<ul class="bulgular">' + "".join(_bulgu_li(b) for b in bulgular[GOSTER:])
                             + "</ul>", unsafe_allow_html=True)
         st.page_link(a.sayfa, label="Raporu aç", icon="➡️")
+        for etiket, ad in GOREV_RAPORLARI.get(a.kod, []):
+            yol = BELGELER / ad
+            if yol.exists():
+                st.download_button(etiket, data=yol.read_bytes(), file_name=ad,
+                                   mime="application/pdf", key=f"belge_{a.kod}_{ad}")
 
 
 def toplanti_odasi(ekip):
