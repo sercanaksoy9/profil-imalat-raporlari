@@ -270,7 +270,7 @@ def _grafik_ekle(slayt, kutu, tur, kategoriler, seriler, bicim, kpi=True):
     return gf.chart
 
 
-def sutun(slayt, kutu, baslik, kategoriler, seriler, renkler, bicim, eksen_bicim=None,
+def _sutun_pptx(slayt, kutu, baslik, kategoriler, seriler, renkler, bicim, eksen_bicim=None,
           etiketli=None, yigin=False, kpi=True):
     """seriler: [(ad, değerler)]; etiketli: veri etiketi gösterilecek seri sıraları."""
     tur = XL_CHART_TYPE.COLUMN_STACKED if yigin else XL_CHART_TYPE.COLUMN_CLUSTERED
@@ -294,7 +294,7 @@ def sutun(slayt, kutu, baslik, kategoriler, seriler, renkler, bicim, eksen_bicim
     return ch
 
 
-def cizgi(slayt, kutu, baslik, kategoriler, ad, degerler, bicim, renk=KIRMIZI, ortalama=True,
+def _cizgi_pptx(slayt, kutu, baslik, kategoriler, ad, degerler, bicim, renk=KIRMIZI, ortalama=True,
           kpi=True):
     """Tek ölçü + kesikli ortalama çizgisi."""
     seriler = [(ad, degerler)]
@@ -369,7 +369,7 @@ def _alt_tablo(slayt, kutu, kategoriler, satirlar):
             yaz(t.cell(i, j), _bicimle(_sayi(v), bicim))
 
 
-def kombo(slayt, kutu, baslik, kategoriler, sutun_ser, cizgi_ser, sutun_bicim, cizgi_bicim,
+def _kombo_pptx(slayt, kutu, baslik, kategoriler, sutun_ser, cizgi_ser, sutun_bicim, cizgi_bicim,
           kpi=True):
     """Sütun (sol eksen, $/ton) + çizgi (sağ eksen, tüketim)."""
     # İkincil eksenli grafikte gömülü veri tablosu bazı programlarda bozuk
@@ -435,7 +435,7 @@ def kombo(slayt, kutu, baslik, kategoriler, sutun_ser, cizgi_ser, sutun_bicim, c
     return ch
 
 
-def kpi_kart(slayt, kutu, satirlar, baslik="ÖZET"):
+def _kpi_kart_pptx(slayt, kutu, satirlar, baslik="ÖZET"):
     """Sağda KPI kartı. satirlar: [(etiket, değer metni, renk)]."""
     x, y, w, h = kutu
     kx = x + w - KPI_EN
@@ -498,6 +498,28 @@ def _yil_degistir(slayt, eski, yeni):
             for r in p.runs:
                 if eski in r.text:
                     r.text = r.text.replace(eski, yeni)
+
+
+# ---------------------------------------------------------------- çizim yönlendirme
+# HTML sürümü (sunum_html.py) aynı hesapları kullanır: kayıt açıkken grafik ve
+# kartlar PowerPoint'e çizilmez, tarif olarak listeye yazılır.
+_KAYIT = None
+
+
+def _cagri(tur, cizici):
+    def fonk(slayt, *args, **kwargs):
+        if _KAYIT is not None:
+            _KAYIT.append({"tur": tur, "slayt": slayt, "args": args, "kwargs": kwargs})
+            return None
+        return cizici(slayt, *args, **kwargs)
+    fonk.__name__ = tur
+    return fonk
+
+
+sutun = _cagri("sutun", _sutun_pptx)
+cizgi = _cagri("cizgi", _cizgi_pptx)
+kombo = _cagri("kombo", _kombo_pptx)
+kpi_kart = _cagri("kpi_kart", _kpi_kart_pptx)
 
 
 # ---------------------------------------------------------------- slayt grupları

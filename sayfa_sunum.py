@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from ortak import rapor_verisi
+from sunum_html import dosya_adi as html_adi, sunum_html
 from sunum_uret import AY_ADI, GEREKEN, dosya_adi, sunum_uret
 
 st.title("📊 Aylık Sunum")
@@ -31,12 +32,19 @@ ay = st.selectbox("Rapor ayı", aylar, format_func=lambda a: f"{AY_ADI[a.month -
 if st.button("Sunumu hazırla", type="primary"):
     with st.spinner("Sunum hazırlanıyor..."):
         icerik, notlar = sunum_uret(veriler, ay)
-    st.session_state["sunum"] = (ay, icerik, notlar)
+        sayfa, _ = sunum_html(veriler, ay)
+    st.session_state["sunum"] = (ay, icerik, notlar, sayfa)
 
 hazir = st.session_state.get("sunum")
 if hazir and hazir[0] == ay:
-    _, icerik, notlar = hazir
+    _, icerik, notlar, sayfa = hazir
     for n in notlar:
         st.warning(n)
-    st.download_button("⬇️ PowerPoint'i indir", icerik, file_name=dosya_adi(ay),
-                       mime="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+    s1, s2 = st.columns(2)
+    s1.download_button("⬇️ PowerPoint'i indir", icerik, file_name=dosya_adi(ay),
+                       mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                       use_container_width=True)
+    s2.download_button("🌐 HTML'i indir (tarayıcıda açılır)", sayfa.encode("utf-8"), file_name=html_adi(ay),
+                       mime="text/html", use_container_width=True)
+    st.caption("HTML dosyası tek parça: e-postayla gönderilebilir, internet olmadan da açılır "
+               "(grafik kütüphanesi dosyanın içinde).")
