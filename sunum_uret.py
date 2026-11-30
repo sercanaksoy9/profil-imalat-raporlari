@@ -507,9 +507,10 @@ def _yillik_slayt(slayt, kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_m
     for y in yillar:
         seriler.append((str(y), [d.get(dt.date(y, m, 1)) if dt.date(y, m, 1) <= ay else None
                                  for m in range(1, 13)]))
-    bicim = '#,##0,' if ton else "#,##0"
+    # tonaj yuvarlanmaz: tabloda ton, virgülden sonra 3 basamak (kg hassasiyeti)
+    bicim = '#,##0.000,' if ton else "#,##0"
     sutun(slayt, kutu, baslik + (" (ton)" if ton else ""), AY_BUYUK, seriler, YIL_RENK[-len(yillar):],
-          bicim, etiketli=[len(yillar) - 1])
+          bicim, eksen_bicim='#,##0,' if ton else None, etiketli=[len(yillar) - 1])
     Y = ay.year
     donem = [dt.date(Y, m, 1) for m in range(1, ay.month + 1)]
     # kıyas yalnızca iki yılda da verisi olan aylar üzerinden (eksik aylar yanıltmasın)
@@ -523,10 +524,10 @@ def _yillik_slayt(slayt, kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_m
     if toplam_mi:
         a, b = _top(cur), _top(onc)
         deg, renk = _degisim(_yuzde(_top(k_cur), b))
-        satir = [(f"{Y} {ad_donem} toplam", f"{_tr((a or 0) / 1000)} ton", KOYU),
-                 (onc_etiket, f"{_tr((b or 0) / 1000)} ton", GRI1),
+        satir = [(f"{Y} {ad_donem} toplam", f"{_tr((a or 0) / 1000, 3)} ton", KOYU),
+                 (onc_etiket, f"{_tr((b or 0) / 1000, 3)} ton", GRI1),
                  ("Değişim" if tam else "Değişim (aynı aylar)", deg, renk),
-                 (f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000)} ton", KOYU)]
+                 (f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000, 3)} ton", KOYU)]
     else:
         a, b = _ort(cur), _ort(onc)
         deg, renk = _degisim(_yuzde(_ort(k_cur), b))
