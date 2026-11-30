@@ -2,12 +2,12 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1795788818,
+   "degisme": 1795788817,
    "kayit": 22
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1795788818,
+   "degisme": 1795788817,
    "kayit": 196
   },
   "fire": {
@@ -30,9 +30,24 @@
    "degisme": 1794229375,
    "kayit": 91
   },
+  "tozboya_detay": {
+   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
+   "degisme": 1795767805,
+   "kayit": 561
+  },
+  "tozboya_hurda_boya": {
+   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
+   "degisme": 1795767805,
+   "kayit": 10
+  },
+  "tozboya_kimyasal": {
+   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
+   "degisme": 1795767805,
+   "kayit": 58
+  },
   "kalip_kayitlari": {
    "kaynak": "24.11.2026_09.29_ALBOND_DASHBOARD_GUNCEL.xlsx",
-   "degisme": 1795502952,
+   "degisme": 1795502951,
    "kayit": 13015
   },
   "ik_norm": {
@@ -55,26 +70,11 @@
    "degisme": 1795759225,
    "kayit": 1604
   },
-  "tozboya_detay": {
-   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
-   "kayit": 561
-  },
-  "tozboya_hurda_boya": {
-   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
-   "kayit": 10
-  },
-  "tozboya_kimyasal": {
-   "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
-   "kayit": 58
-  },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
    "degisme": 1795586620,
    "kayit": 51
   }
  },
- "olusturma": "2026-11-28T22:38:10"
+ "olusturma": "2026-11-30T09:10:09"
 }
