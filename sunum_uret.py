@@ -1,7 +1,9 @@
 """Aylık 'Pres Üretim Raporları' sunumu (üst yönetim).
 
-sablon/pres_uretim_sunumu.pptx şablonunun tasarımı, slayt sırası ve grafik
-biçimi korunur; yalnızca grafiklerin verisi seçilen ay için yeniden doldurulur.
+sablon/pres_uretim_sunumu.pptx şablonunun slaytları, başlıkları, logo ve
+arka planı korunur; grafikler seçilen ayın verisiyle kurumsal görünümde
+(ALBOND kırmızısı + gri tonlar, veri etiketleri, ortalama çizgisi, sağda KPI
+kartı) yeniden çizilir. Grafikler PowerPoint'in kendi grafikleridir.
 
 Veri kaynakları (panodaki raporların aynısı):
   uretim_aylik       → slayt 2-7  (yıllara göre aylık / günlük / saatlik üretim)
@@ -26,12 +28,20 @@ from __future__ import annotations
 import datetime as dt
 import io
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pandas as pd
 from pptx import Presentation
+from lxml import etree
 from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.oxml import parse_xml
+from pptx.oxml.ns import qn
+from pptx.util import Inches, Pt
 
 KLASOR = Path(__file__).resolve().parent
 SABLON = KLASOR / "sablon" / "pres_uretim_sunumu.pptx"
@@ -127,52 +137,282 @@ def _enerji(veriler, ay):
     }
 
 
-# ---------------------------------------------------------------- grafik yazma
-def _bicim(chart):
-    """Şablon grafiğinde en çok kullanılan sayı biçimi (General → #,##0)."""
-    kodlar = Counter()
-    for el in chart._chartSpace.iter():
-        if el.tag.endswith("}formatCode") and el.text and el.text != "General":
-            kodlar[el.text] += 1
-    return kodlar.most_common(1)[0][0] if kodlar else "#,##0"
+# ---------------------------------------------------------------- görünüm
+KIRMIZI, KOYU, GRI1, GRI2, GRI3 = "D2232A", "3C3C3B", "8C8C8C", "BFBFBF", "E4E4E4"
+YESIL, AMBER = "2E8B57", "E8A33D"
+YAZI = "404040"
+YIL_RENK = [GRI3, GRI2, GRI1, KIRMIZI]          # eski yıllar gri, rapor yılı kırmızı
+FONT = "Calibri"
+KPI_EN = 1.85                                    # sağdaki KPI kartının genişliği (inç)
+KUTU_1 = [(0.3, 1.08, 9.4, 5.22)]                # tek grafikli slayt
+KUTU_2 = [(0.3, 1.04, 9.4, 2.6), (0.3, 3.72, 9.4, 2.6)]
 
 
-def _doldur(chart, kategoriler, seriler):
-    """seriler: [(ad, [değerler])] — şablonun seri sırası ve biçimi korunur."""
-    bicim = _bicim(chart)
+def _rgb(h):
+    return RGBColor.from_string(h)
+
+
+def _tr(v, ondalik=0):
+    """Türkçe sayı yazımı: 1.234.567,8"""
+    if v is None:
+        return "–"
+    m = f"{v:,.{ondalik}f}"
+    return m.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _yuzde(a, b):
+    return None if a is None or not b else (a / b - 1) * 100
+
+
+def _eski_grafikleri_sil(slayt):
+    for sh in [sh for sh in slayt.shapes if sh.has_chart]:
+        el = sh._element
+        rid = el.find(".//" + qn("c:chart")).get(qn("r:id"))
+        el.getparent().remove(el)
+        slayt.part.drop_rel(rid)
+
+
+def _kutular(n):
+    return KUTU_1 if n == 1 else KUTU_2
+
+
+def _ortak_bicim(chart, baslik, bicim, eksen_bicim=None, lejant=True):
+    chart.font.name = FONT
+    chart.font.size = Pt(9)
+    chart.font.color.rgb = _rgb(YAZI)
+    chart.has_title = True
+    tf = chart.chart_title.text_frame
+    tf.text = baslik
+    r = tf.paragraphs[0].runs[0]
+    r.font.size, r.font.bold, r.font.color.rgb, r.font.name = Pt(12), True, _rgb(KIRMIZI), FONT
+    va = chart.value_axis
+    va.has_major_gridlines = True
+    va.major_gridlines.format.line.color.rgb = _rgb("EDEDED")
+    va.major_gridlines.format.line.width = Pt(0.75)
+    va.format.line.fill.background()
+    va.tick_labels.number_format = eksen_bicim or bicim
+    va.tick_labels.number_format_is_linked = False
+    va.tick_labels.font.size = Pt(8)
+    va.tick_labels.font.color.rgb = _rgb(GRI1)
+    ca = chart.category_axis
+    ca.format.line.color.rgb = _rgb(GRI2)
+    ca.tick_labels.font.size = Pt(8)
+    ca.tick_labels.font.color.rgb = _rgb(YAZI)
+    ca.has_major_gridlines = False
+    chart.has_legend = lejant
+    if lejant:
+        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.include_in_layout = False
+        chart.legend.font.size = Pt(8)
+    # grafik alanı: beyaz, ince gri çerçeve
+    cs = chart._chartSpace
+    sp = cs.find(qn("c:spPr"))
+    if sp is None:
+        sp = etree.SubElement(cs, qn("c:spPr"))
+        cs.insert(cs.index(cs.find(qn("c:chart"))) + 1, sp)
+    sp.clear()
+    sp.append(etree.fromstring(
+        '<a:solidFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<a:srgbClr val="FFFFFF"/></a:solidFill>'))
+    sp.append(etree.fromstring(
+        '<a:ln xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" w="9525">'
+        f'<a:solidFill><a:srgbClr val="{GRI3}"/></a:solidFill></a:ln>'))
+
+
+def _etiket(seri, bicim, konum=None, renk=YAZI, boyut=7.5, kalin=False):
+    dl = seri.data_labels
+    dl.show_value = True
+    dl.number_format = bicim
+    dl.number_format_is_linked = False
+    dl.font.size = Pt(boyut)
+    dl.font.bold = kalin
+    dl.font.color.rgb = _rgb(renk)
+    if konum is not None:
+        dl.position = konum
+
+
+def _veri(kategoriler, seriler, bicim):
     cd = CategoryChartData(number_format=bicim)
     cd.categories = kategoriler
     for ad, degerler in seriler:
-        cd.add_series(ad, [_sayi(v) for v in degerler], number_format=bicim)
-    _dis_baglantiyi_kes(chart)
-    chart.replace_data(cd)
+        cd.add_series(ad, [_sayi(v) for v in degerler])
+    return cd
 
 
-def _dis_baglantiyi_kes(chart):
-    """Şablondaki grafikler dışarıdaki Excel'e bağlı; bağlantı kaldırılır,
-    python-pptx veriyi sunumun içine gömülü çalışma kitabı olarak yazar."""
-    cs = chart._chartSpace
-    for el in list(cs):
-        if el.tag.endswith("}externalData"):
-            rid = el.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
-            cs.remove(el)
-            if rid in chart.part.rels:
-                chart.part.rels.pop(rid)
+def _grafik_ekle(slayt, kutu, tur, kategoriler, seriler, bicim, kpi=True):
+    x, y, w, h = kutu
+    if kpi:
+        w -= KPI_EN + 0.1
+    gf = slayt.shapes.add_chart(tur, Inches(x), Inches(y), Inches(w), Inches(h),
+                                _veri(kategoriler, seriler, "General" if '"' in bicim else bicim))
+    return gf.chart
 
 
-def _yillik(chart, tablo, kaynak, olcu, ad, yillar, ay, toplam):
-    kat = AY_BUYUK + ["Ortalama"] + (["TOPLAM"] if toplam else [])
-    seriler = []
-    for y in yillar:
-        d = tablo.get((kaynak, olcu), {})
-        ay_deg = [d.get(dt.date(y, m, 1)) if dt.date(y, m, 1) <= ay else None for m in range(1, 13)]
-        satir = ay_deg + [_ort(ay_deg)] + ([_top(ay_deg)] if toplam else [])
-        seriler.append((f"{ad} {y}", satir))
-    _doldur(chart, kat, seriler)
+def sutun(slayt, kutu, baslik, kategoriler, seriler, renkler, bicim, eksen_bicim=None,
+          etiketli=None, yigin=False, kpi=True):
+    """seriler: [(ad, değerler)]; etiketli: veri etiketi gösterilecek seri sıraları."""
+    tur = XL_CHART_TYPE.COLUMN_STACKED if yigin else XL_CHART_TYPE.COLUMN_CLUSTERED
+    ch = _grafik_ekle(slayt, kutu, tur, kategoriler, seriler, bicim, kpi)
+    _ortak_bicim(ch, baslik, bicim, eksen_bicim, lejant=len(seriler) > 1)
+    plot = ch.plots[0]
+    plot.gap_width = 55 if not yigin else 70
+    plot.overlap = 100 if yigin else -5
+    etiketli = range(len(seriler)) if etiketli is None else etiketli
+    for i, (se, renk) in enumerate(zip(plot.series, renkler)):
+        se.format.fill.solid()
+        se.format.fill.fore_color.rgb = _rgb(renk)
+        se.format.line.fill.background()
+        if i in etiketli:
+            if yigin:
+                _etiket(se, bicim, XL_LABEL_POSITION.CENTER,
+                        "FFFFFF" if renk in (KIRMIZI, KOYU, GRI1) else YAZI, 7)
+            else:
+                _etiket(se, bicim, XL_LABEL_POSITION.OUTSIDE_END,
+                        KIRMIZI if renk == KIRMIZI else YAZI, 7.5, renk == KIRMIZI)
+    return ch
 
 
-def _grafikler(slayt):
-    return [sh.chart for sh in slayt.shapes if sh.has_chart]
+def cizgi(slayt, kutu, baslik, kategoriler, ad, degerler, bicim, renk=KIRMIZI, ortalama=True,
+          kpi=True):
+    """Tek ölçü + kesikli ortalama çizgisi."""
+    seriler = [(ad, degerler)]
+    ort = _ort([_sayi(v) for v in degerler])
+    if ortalama and ort is not None:
+        seriler.append((f"Ortalama ({_tr(ort, 1 if ort < 100 else 0)})", [ort] * len(degerler)))
+    ch = _grafik_ekle(slayt, kutu, XL_CHART_TYPE.LINE_MARKERS, kategoriler, seriler, bicim, kpi)
+    _ortak_bicim(ch, baslik, bicim, lejant=True)
+    ana = ch.plots[0].series[0]
+    ana.smooth = False
+    ana.format.line.color.rgb = _rgb(renk)
+    ana.format.line.width = Pt(2.5)
+    ana.marker.style = XL_MARKER_STYLE.CIRCLE
+    ana.marker.size = 7
+    ana.marker.format.fill.solid()
+    ana.marker.format.fill.fore_color.rgb = _rgb("FFFFFF")
+    ana.marker.format.line.color.rgb = _rgb(renk)
+    ana.marker.format.line.width = Pt(2)
+    _etiket(ana, bicim, XL_LABEL_POSITION.ABOVE, KOYU, 8, True)
+    if len(seriler) > 1:
+        o = ch.plots[0].series[1]
+        o.smooth = False
+        o.format.line.color.rgb = _rgb(GRI1)
+        o.format.line.width = Pt(1.25)
+        o.format.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+        o.marker.style = XL_MARKER_STYLE.NONE
+    return ch
+
+
+def kombo(slayt, kutu, baslik, kategoriler, sutun_ser, cizgi_ser, sutun_bicim, cizgi_bicim,
+          kpi=True):
+    """Sütun (sol eksen, $/ton) + çizgi (sağ eksen, tüketim)."""
+    ch = _grafik_ekle(slayt, kutu, XL_CHART_TYPE.COLUMN_CLUSTERED, kategoriler,
+                      [sutun_ser, cizgi_ser], sutun_bicim, kpi)
+    _ortak_bicim(ch, baslik, sutun_bicim, lejant=True)
+    pa = ch._chartSpace.find(qn("c:chart")).find(qn("c:plotArea"))
+    bar = pa.find(qn("c:barChart"))
+    ser2 = bar.findall(qn("c:ser"))[1]
+    bar.remove(ser2)
+    inv = ser2.find(qn("c:invertIfNegative"))
+    if inv is not None:
+        ser2.remove(inv)
+    ns = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
+    line = parse_xml(f'<c:lineChart {ns}><c:grouping val="standard"/><c:varyColors val="0"/>'
+                            f'<c:marker val="1"/><c:axId val="70001"/><c:axId val="70002"/></c:lineChart>')
+    line.insert(2, ser2)
+    pa.insert(pa.index(bar) + 1, line)
+    son_eksen = pa.findall(qn("c:valAx"))[-1]
+    cat2 = parse_xml(
+        f'<c:catAx {ns}><c:axId val="70001"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+        '<c:delete val="1"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>'
+        '<c:tickLblPos val="nextTo"/><c:crossAx val="70002"/><c:crosses val="autoZero"/>'
+        '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>')
+    val2 = parse_xml(
+        f'<c:valAx {ns}><c:axId val="70002"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+        '<c:delete val="0"/><c:axPos val="r"/>'
+        f'<c:numFmt formatCode="{cizgi_bicim}" sourceLinked="0"/><c:majorTickMark val="none"/>'
+        '<c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'
+        '<c:spPr><a:ln xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:noFill/></a:ln></c:spPr>'
+        '<c:txPr><a:bodyPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>'
+        '<a:lstStyle xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>'
+        '<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:pPr><a:defRPr sz="800">'
+        f'<a:solidFill><a:srgbClr val="{KOYU}"/></a:solidFill></a:defRPr></a:pPr>'
+        '<a:endParaRPr lang="tr-TR"/></a:p></c:txPr>'
+        '<c:crossAx val="70001"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>')
+    pa.insert(pa.index(son_eksen) + 1, cat2)
+    pa.insert(pa.index(cat2) + 1, val2)
+    b = ch.plots[0]
+    b.gap_width = 70
+    se = b.series[0]
+    se.format.fill.solid()
+    se.format.fill.fore_color.rgb = _rgb(KIRMIZI)
+    se.format.line.fill.background()
+    _etiket(se, sutun_bicim, XL_LABEL_POSITION.INSIDE_END, "FFFFFF", 8, True)
+    c = ch.plots[1].series[0]
+    c.smooth = False
+    c.format.line.color.rgb = _rgb(KOYU)
+    c.format.line.width = Pt(2.25)
+    c.marker.style = XL_MARKER_STYLE.CIRCLE
+    c.marker.size = 6
+    c.marker.format.fill.solid()
+    c.marker.format.fill.fore_color.rgb = _rgb(KOYU)
+    c.marker.format.line.color.rgb = _rgb(KOYU)
+    _etiket(c, cizgi_bicim, XL_LABEL_POSITION.ABOVE, KOYU, 7.5)
+    return ch
+
+
+def kpi_kart(slayt, kutu, satirlar, baslik="ÖZET"):
+    """Sağda KPI kartı. satirlar: [(etiket, değer metni, renk)]."""
+    x, y, w, h = kutu
+    kx = x + w - KPI_EN
+    kart = slayt.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(kx), Inches(y),
+                                  Inches(KPI_EN), Inches(h))
+    kart.adjustments[0] = 0.06
+    kart.fill.solid()
+    kart.fill.fore_color.rgb = _rgb("F7F7F7")
+    kart.line.color.rgb = _rgb(GRI3)
+    kart.line.width = Pt(0.75)
+    kart.shadow.inherit = False
+    kart.name = "KPI kartı"
+    ust = slayt.shapes.add_textbox(Inches(kx + 0.12), Inches(y + 0.08), Inches(KPI_EN - 0.24),
+                                   Inches(0.28))
+    p = ust.text_frame.paragraphs[0]
+    r = p.add_run()
+    r.text = baslik
+    r.font.size, r.font.bold, r.font.color.rgb, r.font.name = Pt(9), True, _rgb(KIRMIZI), FONT
+    ust.text_frame.margin_left = ust.text_frame.margin_right = 0
+    alan = h - 0.42
+    sat_h = alan / max(len(satirlar), 1)
+    for i, (etiket, deger, renk) in enumerate(satirlar):
+        tb = slayt.shapes.add_textbox(Inches(kx + 0.12), Inches(y + 0.36 + i * sat_h),
+                                      Inches(KPI_EN - 0.24), Inches(sat_h))
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.margin_left = tf.margin_right = 0
+        tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p1 = tf.paragraphs[0]
+        r1 = p1.add_run()
+        r1.text = etiket
+        r1.font.size, r1.font.color.rgb, r1.font.name = Pt(8), _rgb(GRI1), FONT
+        p2 = tf.add_paragraph()
+        r2 = p2.add_run()
+        r2.text = deger
+        buyuk = sat_h >= 0.7
+        r2.font.size = Pt(17 if buyuk else 13)
+        r2.font.bold, r2.font.color.rgb, r2.font.name = True, _rgb(renk), FONT
+
+
+def _degisim(yuzde, iyi_yon=1):
+    """'+5,2%' ve renk (iyi yön yeşil, kötü yön kırmızı)."""
+    if yuzde is None:
+        return "–", GRI1
+    renk = YESIL if yuzde * iyi_yon >= 0 else KIRMIZI
+    return ("+" if yuzde >= 0 else "") + _tr(yuzde, 1) + "%", renk
+
+
+def _not(slayt, metin):
+    tf = slayt.notes_slide.notes_text_frame
+    tf.text = (tf.text + "\n" if tf.text.strip() else "") + metin
 
 
 def _yil_degistir(slayt, eski, yeni):
@@ -185,9 +425,61 @@ def _yil_degistir(slayt, eski, yeni):
                     r.text = r.text.replace(eski, yeni)
 
 
-def _not(slayt, metin):
-    tf = slayt.notes_slide.notes_text_frame
-    tf.text = (tf.text + "\n" if tf.text.strip() else "") + metin
+# ---------------------------------------------------------------- slayt grupları
+def _yillik_slayt(slayt, kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_mi, ton=False):
+    d = tablo.get((kaynak, olcu), {})
+    seriler = []
+    for y in yillar:
+        seriler.append((str(y), [d.get(dt.date(y, m, 1)) if dt.date(y, m, 1) <= ay else None
+                                 for m in range(1, 13)]))
+    bicim = '#,##0,' if ton else "#,##0"
+    sutun(slayt, kutu, baslik + (" (ton)" if ton else ""), AY_BUYUK, seriler, YIL_RENK[-len(yillar):],
+          bicim, etiketli=[len(yillar) - 1])
+    Y = ay.year
+    donem = [dt.date(Y, m, 1) for m in range(1, ay.month + 1)]
+    # kıyas yalnızca iki yılda da verisi olan aylar üzerinden (eksik aylar yanıltmasın)
+    ortak_ay = [a for a in donem if d.get(a) is not None and d.get(a.replace(year=Y - 1)) is not None]
+    cur = [d.get(a) for a in donem]
+    k_cur = [d.get(a) for a in ortak_ay]
+    onc = [d.get(a.replace(year=Y - 1)) for a in ortak_ay]
+    tam = len(ortak_ay) == len([v for v in cur if v is not None])
+    onc_etiket = f"{Y - 1} aynı dönem" if tam else f"{Y - 1} aynı {len(ortak_ay)} ay"
+    ad_donem = f"Oca–{AY_ADI[ay.month - 1][:3]}"
+    if toplam_mi:
+        a, b = _top(cur), _top(onc)
+        deg, renk = _degisim(_yuzde(_top(k_cur), b))
+        satir = [(f"{Y} {ad_donem} toplam", f"{_tr((a or 0) / 1000)} ton", KOYU),
+                 (onc_etiket, f"{_tr((b or 0) / 1000)} ton", GRI1),
+                 ("Değişim" if tam else "Değişim (aynı aylar)", deg, renk),
+                 (f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000)} ton", KOYU)]
+    else:
+        a, b = _ort(cur), _ort(onc)
+        deg, renk = _degisim(_yuzde(_ort(k_cur), b))
+        birim = olcu
+        enyi = max(((v, i) for i, v in enumerate(cur) if v is not None), default=(None, None))
+        satir = [(f"{Y} ortalama ({birim})", _tr(a), KOYU),
+                 (onc_etiket, _tr(b), GRI1),
+                 ("Değişim" if tam else "Değişim (aynı aylar)", deg, renk),
+                 ("En yüksek ay", f"{AY_ADI[enyi[1]]} · {_tr(enyi[0])}" if enyi[0] else "–", KOYU)]
+    kpi_kart(slayt, kutu, satir)
+
+
+def _cizgi_slayt(slayt, kutu, baslik, kategoriler, ad, degerler, bicim, ondalik, birim, iyi_yon):
+    degerler = [_sayi(v) for v in degerler]
+    cizgi(slayt, kutu, baslik, kategoriler, ad, degerler, bicim)
+    dolu = [(k, v) for k, v in zip(kategoriler, degerler) if v is not None]
+    if not dolu:
+        return
+    son_k, son = dolu[-1]
+    ort = _ort([v for _, v in dolu])
+    deg, renk = _degisim(_yuzde(son, ort), iyi_yon)
+    eniyi = (max if iyi_yon > 0 else min)(dolu, key=lambda t: t[1])
+    kpi_kart(slayt, kutu, [
+        (f"{son_k.capitalize()} ({birim})", _tr(son, ondalik), KOYU),
+        ("Yıl ortalaması", _tr(ort, ondalik), GRI1),
+        ("Son ay / ortalama", deg, renk),
+        ("En iyi ay", f"{eniyi[0].capitalize()} · {_tr(eniyi[1], ondalik)}", KOYU),
+    ])
 
 
 # ---------------------------------------------------------------- ana fonksiyon
@@ -199,20 +491,28 @@ def sunum_uret(veriler: dict, ay: dt.date, sablon: Path = SABLON) -> tuple[bytes
     prs = Presentation(str(sablon))
     s = list(prs.slides)
     sablon_yili = "2026"
+    for sl in s[1:20]:
+        _eski_grafikleri_sil(sl)
 
     # 2-7: yıllara göre pres üretimi
     tablo, gecici = _aylik_tablo(veriler, ay)
     yillar = list(range(Y - 3, Y + 1))
-    for no, kaynaklar, olcu, ad, toplam in [
-        (2, ('6"', '8"'), "kg/ay", "Pres Üretim (Kg/ay)", True),
-        (3, ('6"', '8"'), "kg/saat", "Pres Üretim (Kg/Saat)", False),
-        (4, ('6"', '8"'), "kg/gün", "Pres Üretim (Kg/Gün)", False),
-        (5, ("Toplam",), "kg/ay", "Pres Üretim (Kg/Ay)", True),
-        (6, ("Toplam",), "kg/gün", "Pres Üretim (Kg/Gün) Ort.", False),
-        (7, ("Toplam",), "kg/saat", "Pres Üretim (Kg/Saat)", False),
+    for no, basliklar, kaynaklar, olcu, toplam_mi in [
+        (2, ('Yıllara Göre 6" Aylık Üretim Grafiği', 'Yıllara Göre 8" Aylık Üretim Grafiği'),
+         ('6"', '8"'), "kg/ay", True),
+        (3, ('Yıllara Göre 6" Saatlik Ort. Üretim Grafiği (kg/saat)',
+             'Yıllara Göre 8" Saatlik Ort. Üretim Grafiği (kg/saat)'), ('6"', '8"'), "kg/saat", False),
+        (4, ('Yıllara Göre 6" Gün Ort. Üretim Grafiği (kg/gün)',
+             'Yıllara Göre 8" Gün Ort. Üretim Grafiği (kg/gün)'), ('6"', '8"'), "kg/gün", False),
+        (5, ("Yıllara Göre Presler Toplam Aylık Üretim Grafiği",), ("Toplam",), "kg/ay", True),
+        (6, ("Yıllara Göre Presler Toplam Günlük Ort. Üretim Grafiği (kg/gün)",), ("Toplam",),
+         "kg/gün", False),
+        (7, ("Yıllara Göre Presler Toplam Saatlik Ort. Üretim Grafiği (kg/saat)",), ("Toplam",),
+         "kg/saat", False),
     ]:
-        for chart, kaynak in zip(_grafikler(s[no - 1]), kaynaklar):
-            _yillik(chart, tablo, kaynak, olcu, ad, yillar, ay, toplam)
+        for kutu, baslik, kaynak in zip(_kutular(len(kaynaklar)), basliklar, kaynaklar):
+            _yillik_slayt(s[no - 1], kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_mi,
+                          ton=(olcu == "kg/ay"))
     for a, son in gecici:
         metin = (f"{AY_ADI[a.month - 1]} {a.year} pres üretimi aylık Excel'e henüz girilmediği "
                  f"için günlük pres raporundan alındı ({son:%d.%m.%Y} tarihine kadar, geçici).")
@@ -225,46 +525,111 @@ def sunum_uret(veriler: dict, ay: dt.date, sablon: Path = SABLON) -> tuple[bytes
     o["ay"] = pd.to_datetime(o["ay"]).dt.date
     o = o[(o["ay"] >= dt.date(Y, 1, 1)) & (o["ay"] <= ay)]
     aylar = [dt.date(Y, m, 1) for m in range(1, ay.month + 1)]
+    kat = [AY_ADI[a.month - 1] for a in aylar]
 
-    def deger(pres, a, sutun):
+    def deger(pres, a, sutun_):
         r = o[(o["pres"] == pres) & (o["ay"] == a)]
-        return _sayi(r[sutun].iloc[0]) if len(r) else None
+        return _sayi(r[sutun_].iloc[0]) if len(r) else None
 
-    for chart, pres in zip(_grafikler(s[7]), ('6"', '8"')):
-        _doldur(chart, AY_ADI, [("ORT. BASKI HIZI (MM/SN)",
-                                 [deger(pres, dt.date(Y, m, 1), "hiz") if m <= ay.month else None
-                                  for m in range(1, 13)])])
-    for chart, pres in zip(_grafikler(s[8]), ('6"', '8"')):
-        _doldur(chart, [AY_ADI[a.month - 1] for a in aylar],
-                [(ad, [deger(pres, a, sut) for a in aylar]) for ad, sut in
-                 [("KALIP DEĞİŞİM SAYISI", "setup"), ("DENEME SAYISI", "deneme"),
-                  ("ÇALIŞMAYAN KALIP SAYISI", "calismayan_kalip")]])
-    for chart, pres in zip(_grafikler(s[9]), ('6"', '8"')):
+    for kutu, pres, baslik in zip(KUTU_2, ('6"', '8"'),
+                                  ("6 INC ORT. BASKI HIZI (MM/SN)", "8 INC ORT. BASKI HIZI (MM/SN)")):
+        _cizgi_slayt(s[7], kutu, baslik, kat, "Ort. baskı hızı (mm/sn)",
+                     [deger(pres, a, "hiz") for a in aylar], "0.00", 2, "mm/sn", +1)
+
+    for kutu, pres, baslik in zip(KUTU_2, ('6"', '8"'),
+                                  ("6 INC AYLARA GÖRE SETUPLAR", "8 INC AYLARA GÖRE SETUPLAR")):
+        kalemler = [("Kalıp değişim", "setup", KOYU), ("Deneme", "deneme", KIRMIZI),
+                    ("Çalışmayan kalıp", "calismayan_kalip", GRI2)]
+        sutun(s[8], kutu, baslik, kat, [(ad, [deger(pres, a, c) for a in aylar]) for ad, c, _ in kalemler],
+              [r for *_, r in kalemler], "#,##0;;;")
+        top = {c: _top([deger(pres, a, c) for a in aylar]) or 0 for _, c, _ in kalemler}
+        deneme_oran = top["deneme"] / top["setup"] * 100 if top["setup"] else None
+        calismayan = top["calismayan_kalip"] / top["setup"] * 100 if top["setup"] else None
+        kpi_kart(s[8], kutu, [
+            (f"{Y} kalıp değişimi", _tr(top["setup"]), KOYU),
+            ("Aylık ortalama", _tr(top["setup"] / len(aylar)), GRI1),
+            ("Deneme / değişim", f"%{_tr(deneme_oran, 1)}", KIRMIZI),
+            ("Çalışmayan / değişim", f"%{_tr(calismayan, 1)}", KOYU),
+        ])
+
+    renk_durus = [KIRMIZI, KOYU, AMBER, GRI1, GRI2]
+    for kutu, pres, baslik in zip(KUTU_2, ('6"', '8"'),
+                                  ("6 INC AYLARA GÖRE DURUŞLAR (brüt sürenin %'si)",
+                                   "8 INC AYLARA GÖRE DURUŞLAR (brüt sürenin %'si)")):
         seriler = []
-        for m in range(1, 13):
-            a = dt.date(Y, m, 1)
-            brut = deger(pres, a, "brut_dk") if a <= ay else None
-            seriler.append((AY_ADI[m - 1], [((deger(pres, a, sut) or 0) / brut) if brut else None
-                                             for _, sut in DURUSLAR]))
-        _doldur(chart, [ad for ad, _ in DURUSLAR], seriler)
+        for ad, sut in DURUSLAR:
+            seriler.append((ad.capitalize() if ad != "İŞLETME" else "İşletme",
+                            [((deger(pres, a, sut) or 0) / deger(pres, a, "brut_dk"))
+                             if deger(pres, a, "brut_dk") else None for a in aylar]))
+        ch = sutun(s[9], kutu, baslik, kat, seriler, renk_durus, '[<0.015]"";0.0%', eksen_bicim="0%",
+                   yigin=True)
+        brut = _top([deger(pres, a, "brut_dk") for a in aylar]) or 0
+        kalem_top = {ad: _top([deger(pres, a, sut) for a in aylar]) or 0 for ad, sut in DURUSLAR}
+        toplam = sum(kalem_top.values())
+        en = max(kalem_top, key=kalem_top.get)
+        son_brut = deger(pres, ay, "brut_dk")
+        son = sum((deger(pres, ay, sut) or 0) for _, sut in DURUSLAR) / son_brut if son_brut else None
+        kpi_kart(s[9], kutu, [
+            (f"{Y} duruş oranı", f"%{_tr(toplam / brut * 100 if brut else None, 1)}", KOYU),
+            (f"{AY_ADI[ay.month - 1]} duruş oranı", f"%{_tr(son * 100 if son is not None else None, 1)}",
+             KIRMIZI if son and brut and son > toplam / brut else YESIL),
+            ("Toplam duruş", f"{_tr(toplam / 60, 0)} saat", GRI1),
+            ("En büyük kalem", en.capitalize() if toplam else "–", KOYU),
+        ])
 
     # 11-14, 18-20: enerji
     e = _enerji(veriler, ay)
     k = e["ay"]
-    g = _grafikler
-    _doldur(g(s[10])[0], k, [("TON BAŞINA ELEKTRİK TÜKETİMİ(KWh/TON)", e["p6_kwh_ton"])])
-    _doldur(g(s[10])[1], k, [("TON BAŞINA ELEKTRİK TÜKETİMİ(KWh/TON)", e["p8_kwh_ton"])])
-    _doldur(g(s[11])[0], k, [("TON BAŞINA DOĞALGAZ TÜKETİMİ(M3/TON)", e["p6_gaz_ton"])])
-    _doldur(g(s[11])[1], k, [("TON BAŞINA DOĞALGAZ TÜKETİMİ(M3/TON)", e["p8_gaz_ton"])])
-    _doldur(g(s[12])[0], k, [("m3/ton", e["termik_gaz_ton"])])
-    _doldur(g(s[13])[0], k, [("ELEKTRİK MALİYETİ ($/Ton)", e["pres_elk_usd_ton"]),
-                             ("HAT ELEKTRİK TÜKETİM (Kwh/Ton)", e["hat_kwh_ton"])])
-    _doldur(g(s[13])[1], k, [("DOĞALGAZ MALİYETİ ($/Ton)", e["pres_gaz_usd_ton"]),
-                             ("DOĞALGAZ TÜKETİM (M3/Ton)", e["pres_gaz_ton"])])
-    _doldur(g(s[17])[0], k, [("DOĞALGAZ TÜKETİMİ (M3/TON)", e["boya_gaz_ton"])])
-    _doldur(g(s[18])[0], k, [("TON BAŞINA ELEKTRİK TÜKETİMİ(KWh/TON)", e["boya_kwh_ton"])])
-    _doldur(g(s[19])[0], k, [("ELEKTRİK MALİYETİ ($/Ton)", e["boya_elk_usd_ton"]),
-                             ("DOĞALGAZ MALİYETİ ($/Ton)", e["boya_gaz_usd_ton"])])
+    for kutu, anahtar, baslik in zip(KUTU_2, ("p6_kwh_ton", "p8_kwh_ton"),
+                                     ('6" PRES TON BAŞINA ELEKTRİK TÜKETİMİ (KWh/TON)',
+                                      '8" PRES TON BAŞINA ELEKTRİK TÜKETİMİ (KWh/TON)')):
+        _cizgi_slayt(s[10], kutu, baslik, k, "kWh/ton", e[anahtar], "#,##0", 0, "kWh/ton", -1)
+    for kutu, anahtar, baslik in zip(KUTU_2, ("p6_gaz_ton", "p8_gaz_ton"),
+                                     ('6" PRES TON BAŞINA DOĞALGAZ TÜKETİMİ (M3/TON)',
+                                      '8" PRES TON BAŞINA DOĞALGAZ TÜKETİMİ (M3/TON)')):
+        _cizgi_slayt(s[11], kutu, baslik, k, "m³/ton", e[anahtar], "#,##0.0", 1, "m³/ton", -1)
+    _cizgi_slayt(s[12], KUTU_1[0], "TERMİKLER DOĞALGAZ SARFİYATI M3/TON", k, "m³/ton",
+                 e["termik_gaz_ton"], "#,##0.0", 1, "m³/ton", -1)
+
+    def maliyet_slayt(slayt, kutu, baslik, usd, tuketim, ad_usd, ad_tuk, birim_tuk, tuk_bicim):
+        kombo(slayt, kutu, baslik, k, (ad_usd, list(usd)), (ad_tuk, list(tuketim)), "#,##0.0",
+              tuk_bicim)
+        usd = [_sayi(v) for v in usd]
+        tuketim = [_sayi(v) for v in tuketim]
+        deg, renk = _degisim(_yuzde(usd[-1], _ort(usd)), -1)
+        kpi_kart(slayt, kutu, [
+            (f"{k[-1].capitalize()} ($/ton)", _tr(usd[-1], 1), KIRMIZI),
+            ("Yıl ortalaması ($/ton)", _tr(_ort(usd), 1), GRI1),
+            ("Son ay / ortalama", deg, renk),
+            (f"{k[-1].capitalize()} ({birim_tuk})", _tr(tuketim[-1], 0), KOYU),
+        ])
+
+    maliyet_slayt(s[13], KUTU_2[0], "Presler Toplam Elektrik Dağılımı", e["pres_elk_usd_ton"],
+                  e["hat_kwh_ton"], "Elektrik maliyeti ($/ton)", "Hat elektrik tüketimi (kWh/ton)",
+                  "kWh/ton", "#,##0")
+    maliyet_slayt(s[13], KUTU_2[1], "Presler Toplam Doğalgaz Dağılımı", e["pres_gaz_usd_ton"],
+                  e["pres_gaz_ton"], "Doğalgaz maliyeti ($/ton)", "Doğalgaz tüketimi (m³/ton)",
+                  "m³/ton", "#,##0")
+    _cizgi_slayt(s[17], KUTU_1[0], "Boyahane Tüketim Miktarı (M3/Ton)", k, "Doğalgaz (m³/ton)",
+                 e["boya_gaz_ton"], "#,##0", 0, "m³/ton", -1)
+    _cizgi_slayt(s[18], KUTU_1[0], "Boyahane Elektrik Tüketim (Kw/Ton)", k, "Elektrik (kWh/ton)",
+                 e["boya_kwh_ton"], "#,##0", 0, "kWh/ton", -1)
+    # 20: elektrik + doğalgaz maliyeti yığılmış ($/ton)
+    ch = sutun(s[19], KUTU_1[0], "Boyahane Toplam Enerji Maliyeti ($/Ton)", k,
+               [("Elektrik maliyeti ($/ton)", list(e["boya_elk_usd_ton"])),
+                ("Doğalgaz maliyeti ($/ton)", list(e["boya_gaz_usd_ton"]))],
+               [KOYU, KIRMIZI], "#,##0.0", eksen_bicim="#,##0", yigin=True)
+    elk = [_sayi(v) for v in e["boya_elk_usd_ton"]]
+    gaz = [_sayi(v) for v in e["boya_gaz_usd_ton"]]
+    topl = [(a or 0) + (b or 0) for a, b in zip(elk, gaz)]
+    deg, renk = _degisim(_yuzde(topl[-1], _ort(topl)), -1) if topl else ("–", GRI1)
+    kpi_kart(s[19], KUTU_1[0], [
+        (f"{k[-1].capitalize()} toplam ($/ton)", _tr(topl[-1], 1) if topl else "–", KIRMIZI),
+        ("Yıl ortalaması ($/ton)", _tr(_ort(topl), 1), GRI1),
+        ("Son ay / ortalama", deg, renk),
+        (f"{k[-1].capitalize()} doğalgaz ($/ton)", _tr(gaz[-1], 1) if gaz else "–", KOYU),
+        (f"{k[-1].capitalize()} elektrik ($/ton)", _tr(elk[-1], 1) if elk else "–", KOYU),
+    ])
     if e["son_ay"] is None or e["son_ay"] < ay:
         son = f"{AY_ADI[e['son_ay'].month - 1]} {e['son_ay'].year}" if e["son_ay"] else "yok"
         metin = f"Enerji Excel'inde {AY_ADI[ay.month - 1]} {Y} verisi yok; enerji slaytları {son} sonuna kadar."
@@ -277,12 +642,12 @@ def sunum_uret(veriler: dict, ay: dt.date, sablon: Path = SABLON) -> tuple[bytes
     t["tarih"] = pd.to_datetime(t["tarih"]).dt.date
     t = t[t["kaynak"] == "Toz Boya Toplam"]
     tb = {(r.olcu, r.tarih): _sayi(r.deger) for r in t.itertuples()}
-    for no, olcu, toplam in [(15, "kg/ay", True), (16, "kg/gün", False), (17, "kg/saat", False)]:
-        seriler = []
-        for y in (Y - 1, Y):
-            d = [tb.get((olcu, dt.date(y, m, 1))) if dt.date(y, m, 1) <= ay else None for m in range(1, 13)]
-            seriler.append((str(y), d + [_ort(d)] + ([_top(d)] if toplam else [])))
-        _doldur(g(s[no - 1])[0], AY_BUYUK + ["Ortalama"] + (["TOPLAM"] if toplam else []), seriler)
+    for no, olcu, baslik in [(15, "kg/ay", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Ay)"),
+                             (16, "kg/gün", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Gün)"),
+                             (17, "kg/saat", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Saat)")]:
+        tablo_tb = {("TB", olcu): {a: v for (ol, a), v in tb.items() if ol == olcu}}
+        _yillik_slayt(s[no - 1], KUTU_1[0], baslik, tablo_tb, "TB", olcu, [Y - 1, Y], ay,
+                      olcu == "kg/ay")
     tb_son = max((a for (ol, a), v in tb.items() if ol == "kg/ay" and v and a <= ay), default=None)
     if tb_son is None or tb_son < ay:
         metin = (f"Toz boya aylık Excel'inde {AY_ADI[ay.month - 1]} {Y} verisi yok; boyahane "
