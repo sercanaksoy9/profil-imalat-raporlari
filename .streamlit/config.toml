@@ -17,3 +17,7 @@ chartCategoricalColors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac",
 
 [client]
 toolbarMode = "minimal"
+
+# Açılışta Streamlit sunucusuna/telemetriye istek atılmasın
+[browser]
+gatherUsageStats = false

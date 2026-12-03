@@ -209,10 +209,17 @@ def _ozetten(yol, degisme):
 
 
 @st.cache_data(ttl=30, show_spinner=False)
+def _excel_listesi():
+    """Klasör taraması (OneDrive'da ~180 dosya) 30 sn'de bir ve bütün raporlar
+    için TEK sefer yapılır (önceden her rapor ayrı tarıyordu: ofiste 11 tarama)."""
+    return [str(y) for y in raporlar.excel_dosyalari()]
+
+
+@st.cache_data(ttl=30, show_spinner=False)
 def _kaynak_yolu(anahtar):
-    """Raporun Excel'i: klasör taraması (OneDrive'da ~150 dosya) her tıklamada
-    değil 30 sn'de bir yapılır. Dosyanın değişme zamanı yine her seferinde okunur."""
-    yol = raporlar.kaynak_dosyasi(anahtar)
+    """Raporun Excel'i (30 sn önbellekli). Dosyanın değişme zamanı yine her
+    seferinde okunur."""
+    yol = raporlar.kaynak_dosyasi(anahtar, dosyalar=[Path(y) for y in _excel_listesi()])
     return str(yol) if yol is not None else None
 
 
@@ -221,6 +228,7 @@ def rapor_verisi(anahtar):
     Bu bilgisayarda Excel'den, bulutta senkron özetinden okunur."""
     yol = _kaynak_yolu(anahtar)
     if yol is not None and not Path(yol).exists():   # taşındı/silindi: yeniden tara
+        _excel_listesi.clear()
         _kaynak_yolu.clear()
         yol = _kaynak_yolu(anahtar)
     yol = Path(yol) if yol is not None else None
