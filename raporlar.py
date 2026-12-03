@@ -47,19 +47,25 @@ def rapor(anahtar, kelimeler, haric=()):
     return kaydet
 
 
-def kaynak_dosyasi(anahtar, kok=None):
-    """Bu bilgisayarda raporun en yeni Excel dosyası (yoksa None)."""
+def excel_dosyalari(kok=None):
+    """Klasördeki Excel dosyaları ('Eski' klasörleri ve ~$ kilit dosyaları hariç).
+    OneDrive'da tarama pahalı: pano bunu bir kez yapıp bütün raporlara dağıtır."""
     kok = Path(kok or veri.veri_klasoru())
     if not kok.exists():
-        return None
+        return []
+    return [y for y in kok.rglob("*.xls*")
+            if not y.name.startswith("~$") and not veri._eski_mi(y, kok)]
+
+
+def kaynak_dosyasi(anahtar, kok=None, dosyalar=None):
+    """Bu bilgisayarda raporun en yeni Excel dosyası (yoksa None).
+    dosyalar: önceden taranmış excel_dosyalari() listesi (verilmezse taranır)."""
+    if dosyalar is None:
+        dosyalar = excel_dosyalari(kok)
     kelimeler, haric, _ = RAPORLAR[anahtar]
-    adaylar = []
-    for y in kok.rglob("*.xls*"):
-        ad = _sade(y.name)
-        if y.name.startswith("~$") or veri._eski_mi(y, kok):
-            continue
-        if all(k in ad for k in kelimeler) and not any(h in ad for h in haric):
-            adaylar.append(y)
+    adaylar = [y for y in dosyalar
+               if all(k in _sade(y.name) for k in kelimeler)
+               and not any(h in _sade(y.name) for h in haric)]
     return max(adaylar, key=lambda y: y.stat().st_mtime) if adaylar else None
 
 

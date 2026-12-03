@@ -657,8 +657,19 @@ function etiketler(t) {
 }
 
 // ---------------------------------------------------------------- döngü
-let onceki = performance.now();
+// Sahne 24 kare/sn ile çizilir (ekran 60-144 Hz olsa da) ve yalnız görünürken:
+// sekme arkadaysa ya da sayfa aşağı kaydırılıp sahne ekrandan çıktıysa durur.
+const KARE_MS = 1000 / 24;
+let onceki = performance.now(), sonKare = -1e9, gorunur = true, dongu = false;
+function baslat() {
+  if (dongu || !gorunur || document.hidden) return;
+  dongu = true; onceki = performance.now(); requestAnimationFrame(kare);
+}
 function kare(simdi) {
+  if (document.hidden || !gorunur) { dongu = false; return; }
+  requestAnimationFrame(kare);
+  if (simdi - sonKare < KARE_MS - 2) return;
+  sonKare = simdi;
   const dt = Math.min(0.05, (simdi - onceki) / 1000); onceki = simdi;
   const t = simdi / 1000;
   kisiler.forEach(k => k.guncelle(dt));
@@ -675,9 +686,10 @@ function kare(simdi) {
   kisiler.forEach(k => ciz.push([k.x + k.y + (k.hal === "otur" ? 0 : 0.05), t2 => insan(k, t2)]));
   ciz.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f(t));
   etiketler(t);
-  if (!document.hidden) requestAnimationFrame(kare);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { onceki = performance.now(); requestAnimationFrame(kare); } });
+document.addEventListener("visibilitychange", baslat);
+if ("IntersectionObserver" in window)
+  new IntersectionObserver(gr => { gorunur = gr[0].isIntersecting; baslat(); }).observe(cv);
 window.addEventListener("resize", boyutla);
 boyutla();
 function yukseklikAyarla() {           // iframe'i sahne kadar yap (panel yok)
@@ -685,6 +697,6 @@ function yukseklikAyarla() {           // iframe'i sahne kadar yap (panel yok)
   catch (e) { }
 }
 yukseklikAyarla(); window.addEventListener("resize", yukseklikAyarla);
-requestAnimationFrame(kare);
+baslat();
 </script>
 </body></html>

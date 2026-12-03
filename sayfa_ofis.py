@@ -29,12 +29,21 @@ st.title("🏢 Sanal Ofis")
 st.caption("Her bölümün sanal sorumlusu kendi raporunun son kaydını önceki dönemle kıyaslar: "
            "günlük raporlarda önceki 30 gün, aylık raporlarda önceki 3 ay. Eşikler ajanlar.py'de.")
 
-tablolar, son_degisme = {}, 0
+@st.cache_data(show_spinner=False, max_entries=4)
+def _ekip(imza, gun, ajan_surumu, _tablolar):
+    """Agent değerlendirmesi (~0,6 sn) her tıklamada değil; bir rapor değişince,
+    gün dönünce ya da ajanlar.py güncellenince yeniden yapılır."""
+    return ajanlar.ofis(_tablolar, bugun=gun)
+
+
+tablolar, imza, son_degisme = {}, [], 0
 for anahtar in RAPORLAR:
     v = rapor_verisi(anahtar)
     tablolar[anahtar] = v[0] if v else None
+    imza.append((anahtar, v[1], v[2], v[3]) if v else (anahtar,))
     son_degisme = max(son_degisme, v[2] if v else 0)
-ekip = ajanlar.ofis(tablolar)
+ekip = _ekip(tuple(imza), pd.Timestamp.now(tz="Europe/Istanbul").date(),
+             Path(ajanlar.__file__).stat().st_mtime, tablolar)
 
 r = DURUM_RENK
 CSS = f"""
@@ -56,9 +65,12 @@ CSS = f"""
   border: 2px solid #dde1e6; }}
 .lamba {{ position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px;
   border-radius: 50%; border: 3px solid #fdfdfc; }}
-.lamba.alarm {{ animation: nabiz 1.4s ease-in-out infinite; }}
-@keyframes nabiz {{ 0%,100% {{ box-shadow: 0 0 0 0 {r['alarm']}88; }}
-  50% {{ box-shadow: 0 0 0 7px {r['alarm']}00; }} }}
+/* Alarm nabzı: yalnız transform/opacity (ekran kartında çizilir, sayfayı yeniden boyamaz) */
+.lamba.alarm::after {{ content: ""; position: absolute; inset: -3px; border-radius: 50%;
+  border: 3px solid {r['alarm']}; will-change: transform, opacity;
+  animation: nabiz 1.4s ease-out infinite; }}
+@keyframes nabiz {{ 0% {{ transform: scale(1); opacity: .6; }}
+  100% {{ transform: scale(1.9); opacity: 0; }} }}
 .kimlik .ad {{ font-weight: 700; color: #232b37; font-size: 1rem; line-height: 1.2; }}
 .cip {{ display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px;
   font-size: .72rem; font-weight: 700; }}
