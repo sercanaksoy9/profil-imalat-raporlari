@@ -2,13 +2,13 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796205441,
+   "degisme": 1796384534,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796205441,
-   "kayit": 200
+   "degisme": 1796384534,
+   "kayit": 202
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
@@ -76,5 +76,5 @@
    "kayit": 63
   }
  },
- "olusturma": "2026-12-03T11:53:06"
+ "olusturma": "2026-12-04T14:53:07"
 }
