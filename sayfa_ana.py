@@ -12,8 +12,8 @@ import pandas as pd
 import streamlit as st
 
 import ajanlar
-import raporlar
-from ortak import DURUM_RENK, VURGU, rapor_verisi, sayi
+import ozet_pdf
+from ortak import DURUM_RENK, VURGU, rapor_verisi, tarih_saat, veri_tarihi
 
 DURUM_ADI = {"normal": "Normal", "dikkat": "Dikkat", "alarm": "Alarm", "veri yok": "Veri yok"}
 AY = ajanlar.AY
@@ -26,57 +26,17 @@ def _ekip(imza, gun, ajan_surumu, _tablolar):
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _ana_kpi(imza, _gunluk, _enerji, _aylik):
-    """Dört ana gösterge: (başlık, alt başlık, değer, birim, fark metni, iyi mi, durum, dip, sayfa)."""
-    kartlar = []
-    if _gunluk is not None and not _gunluk.empty:
-        d = _gunluk[_gunluk["hammadde"].fillna(0) > 0]
-        son = d["tarih"].max()
-        ay_bas = son.replace(day=1)
-        gecen_bas = ay_bas - pd.DateOffset(months=1)
-        bu = ajanlar._pres_toplam(d[d["tarih"] >= ay_bas])
-        gecen = ajanlar._pres_toplam(d[(d["tarih"] >= gecen_bas) & (d["tarih"] < ay_bas)])
-        donem = f"{ay_bas.day}–{son.day} {AY[son.month - 1]} {son.year}"
-        gecen_ad = AY[gecen_bas.month - 1]
+def _ana_kpi(imza, ozet_surumu, _gunluk, _enerji, _aylik):
+    """Dört ana gösterge (hesap ozet_pdf.ana_kpi'de; PDF özet de aynısını kullanır)."""
+    return ozet_pdf.ana_kpi(_gunluk, _enerji, _aylik)
 
-        durum, sapma = ajanlar.degerlendir("pres_fire", bu["fire"], gecen["fire"])
-        fark = (bu["fire"] - gecen["fire"]) if bu["fire"] is not None and gecen["fire"] is not None else None
-        kartlar.append(("Pres firesi", donem, sayi(bu["fire"] * 100, 1) if bu["fire"] is not None else "–",
-                        "%", sapma, fark is not None and fark <= 0, durum,
-                        f"{gecen_ad}: %{sayi(gecen['fire'] * 100, 1) if gecen['fire'] else '–'}",
-                        "sayfa_pres_uretim.py"))
 
-        t = ajanlar.ay_sonu_tahmini(_gunluk)
-        tahmin = t["tahmin"] if t else None
-        ort3 = None
-        # Kıyas Planlama ile aynı kaynaktan: aylık pres üretimi (Toplam kg/ay)
-        aylik = (ajanlar._aylik_seri(_aylik, "Toplam", "kg/ay") if _aylik is not None and not _aylik.empty
-                 else d.groupby("ay")["testere"].sum())
-        kapali = aylik[aylik.index < ay_bas].tail(3)
-        if len(kapali):
-            ort3 = kapali.mean()
-        durum, sapma = ajanlar.degerlendir("ay_tahmini", tahmin, ort3)
-        kartlar.append(("Testere üretimi", donem, sayi(bu["test"] / 1000, 1), "ton",
-                        f"tahmin {sapma}", tahmin is not None and ort3 is not None and tahmin >= ort3, durum,
-                        f"Ay sonu {sayi(tahmin / 1000, 1) if tahmin else '–'} · "
-                        f"3 ay ort. {sayi(ort3 / 1000, 1) if ort3 else '–'} ton", "sayfa_pres_aylik.py"))
-
-        durum, sapma = ajanlar.degerlendir("pres_kg_saat", bu["kg_saat"], gecen["kg_saat"])
-        kartlar.append(("Saatlik üretim", donem, sayi(bu["kg_saat"]), "kg/saat", sapma,
-                        bool(bu["kg_saat"] and gecen["kg_saat"] and bu["kg_saat"] >= gecen["kg_saat"]),
-                        durum, f"{gecen_ad}: {sayi(gecen['kg_saat'])} kg/saat", "sayfa_pres_uretim.py"))
-
-    if _enerji is not None and not _enerji.empty:
-        e = _enerji.sort_values("tarih")
-        son = e["tarih"].max()
-        s = raporlar.enerji_ozet(e[e["tarih"] == son])
-        o = raporlar.enerji_ozet(e[e["tarih"] < son].tail(3))
-        deger, kiyas = s.get("pres_enerji_usd_ton"), o.get("pres_enerji_usd_ton")
-        durum, sapma = ajanlar.degerlendir("enerji_ton", deger, kiyas)
-        kartlar.append(("Pres enerji maliyeti", f"{AY[son.month - 1]} {son.year}", sayi(deger, 1), "$/ton",
-                        sapma, bool(deger and kiyas and deger <= kiyas), durum,
-                        f"Önceki 3 ay: {sayi(kiyas, 1)} $/ton", "sayfa_enerji.py"))
-    return kartlar
+@st.cache_data(show_spinner="PDF özet hazırlanıyor...", max_entries=2)
+def _ozet_pdf(imza, gun, ozet_surumu, _kpi, _ekip, _gunluk, _aylik):
+    simdi = pd.Timestamp.now(tz="Europe/Istanbul").strftime("%d.%m.%Y %H:%M")
+    son = veri_tarihi()
+    return ozet_pdf.pdf(_kpi, _ekip, _gunluk, _aylik, DURUM_RENK,
+                        veri_zamani=tarih_saat(son) if son else None, olusturma=simdi)
 
 
 def _karo(anahtar, sayfa, icerik):
@@ -141,7 +101,9 @@ st.markdown(f"""
 }}
 </style>""", unsafe_allow_html=True)
 
-st.title("Genel Bakış")
+ust_sol, ust_sag = st.columns([4, 1], vertical_alignment="bottom")
+with ust_sol:
+    st.title("Genel Bakış")
 
 tablolar, imza = {}, []
 for anahtar in ajanlar.RAPORLAR:
@@ -151,8 +113,18 @@ for anahtar in ajanlar.RAPORLAR:
 imza = tuple(imza)
 bugun = pd.Timestamp.now(tz="Europe/Istanbul").date()
 ekip = _ekip(imza, bugun, Path(ajanlar.__file__).stat().st_mtime, tablolar)
-kpi = _ana_kpi(imza, tablolar.get("pres_rapor_gunluk"), tablolar.get("enerji"),
+OZET_SURUMU = Path(ozet_pdf.__file__).stat().st_mtime
+kpi = _ana_kpi(imza, OZET_SURUMU, tablolar.get("pres_rapor_gunluk"), tablolar.get("enerji"),
                tablolar.get("uretim_aylik"))
+
+# Yönetim için tek tıkla PDF özet: PDF yalnız düğmeye basılınca üretilir (sayfa açılışı yavaşlamaz)
+with ust_sag:
+    st.download_button(
+        "PDF özet indir", icon=":material/picture_as_pdf:", type="primary", on_click="ignore", width="stretch",
+        data=lambda: _ozet_pdf(imza, bugun, OZET_SURUMU, kpi, ekip, tablolar.get("pres_rapor_gunluk"),
+                               tablolar.get("uretim_aylik")),
+        file_name=f"ALBOND_Yonetim_Ozeti_{bugun:%Y%m%d}.pdf", mime="application/pdf",
+        help="Ana göstergeler, bölüm durumları ve dikkat gerektirenler: 1-2 sayfalık yönetim özeti")
 
 
 def _cip(durum):
