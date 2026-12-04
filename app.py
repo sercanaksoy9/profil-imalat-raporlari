@@ -12,8 +12,7 @@ import veri
 
 st.set_page_config(page_title="ALBOND · Profil İmalat Raporları",
                    page_icon="gorsel/albond_simge.png", layout="wide")
-# ALBOND orijinal logosu: sol menünün üstünde (menü kapalıyken sadece at başı)
-st.logo("gorsel/albond_logo_yatay.png", size="large", icon_image="gorsel/albond_simge.png")
+# ALBOND logosu üstteki kimlik şeridinde (ortak.tema_uygula)
 
 
 @st.fragment(run_every="60s")
