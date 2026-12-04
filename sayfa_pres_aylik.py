@@ -17,7 +17,7 @@ from ortak import ZEMIN, YAZI, AY_ADI, PALET, PRES_RENK, ay_etiketi, kaynak_notu
 
 YIL_RENK = PALET  # yıllar sabit sırayla (2023 → mavi, 2024 → turuncu, ...)
 
-st.title("📅 Pres Üretimler Aylık 2023–2026")
+st.title("Pres Üretimler Aylık 2023–2026")
 
 veri_ = rapor_verisi("uretim_aylik")
 if veri_ is None or veri_[0].empty:

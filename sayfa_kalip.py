@@ -16,7 +16,7 @@ import streamlit as st
 import musteriler
 from ortak import ZEMIN, PRES_RENK, TEK_RENK, ay_etiketi, donem_sec, kaynak_notu, rapor_verisi, sayi
 
-st.title("🔩 Kalıp Bazlı Arama")
+st.title("Kalıp Bazlı Arama")
 
 veri_ = rapor_verisi("kalip_kayitlari")
 if veri_ is None or veri_[0].empty:

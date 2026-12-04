@@ -11,7 +11,7 @@ from pathlib import Path
 import streamlit.components.v1 as components
 
 import ajanlar
-from ortak import DURUM_RENK, PALET, SONUK, YAZI, ZEMIN
+from ortak import DURUM_RENK, PALET, SONUK, YAZI, OFIS_ZEMIN as ZEMIN
 
 SABLON = Path(__file__).with_name("ofis_sahne.html")
 YUKSEKLIK = 730          # sahne en fazla 720 px; tarayıcı iframe'i sahneye göre ayarlar

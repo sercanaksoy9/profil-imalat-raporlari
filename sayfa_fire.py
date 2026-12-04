@@ -26,7 +26,7 @@ HURDA_ADI = {"pres_hurda": "Pres hurdası (net − testere)",
              "stok": "Stok hurda", "numune": "Numune hurda", "talas": "Talaş",
              "hassas": "Hassas kesim"}
 
-st.title("♻️ Toplam Fire 2026")
+st.title("Toplam Fire 2026")
 
 veri_ = rapor_verisi("fire")
 if veri_ is None or veri_[0].empty:

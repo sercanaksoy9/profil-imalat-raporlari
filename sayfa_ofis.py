@@ -13,7 +13,7 @@ import streamlit as st
 import ajanlar
 import ofis_sahne
 import tutanak
-from ortak import DURUM_RENK, SONUK, YAZI, ZEMIN, rapor_verisi, tarih_saat
+from ortak import DURUM_RENK, SONUK, YAZI, OFIS_ZEMIN as ZEMIN, rapor_verisi, tarih_saat
 
 RAPORLAR = ajanlar.RAPORLAR
 DURUM_ADI = {"normal": "Normal", "dikkat": "Dikkat", "alarm": "Alarm", "veri yok": "Veri yok"}
