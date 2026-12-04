@@ -22,7 +22,7 @@ OFIS_ZEMIN = "#f4f5f2" # Sanal Ofis zemini (sahne görünümü değişmesin)
 SONUK = "#a3abb8"      # "geri kalanı" gibi ikincil kalemler
 YAZI = "#3d4654"       # grafik üstü değer etiketleri
 VURGU = "#1b4f8a"      # tek vurgu rengi (lacivert): seçili menü, bağlantı, şerit
-KABUK = "#1d2d3e"      # ince başlık şeridi (kabuk çubuğu)
+KABUK = "#1f3a5f"      # tam genişlik kimlik şeridi ve Giriş düğmesi (lacivert)
 # Sanal ofis agent durumları (paletten)
 DURUM_RENK = {"normal": PALET[5], "dikkat": PALET[3], "alarm": PALET[7], "veri yok": SONUK}
 
@@ -35,11 +35,12 @@ def _altair_tema():
 TEMA_CSS = f"""
 <style>
 /* ===== Kurumsal tema: gri zemin, beyaz kartlar, tek lacivert vurgu ===== */
-[data-testid="stHeader"] {{ background: transparent; height: 2.6rem; }}
+/* Streamlit üst çubuğu şeridin altına iner (menü aç/kapa düğmesi görünür kalır) */
+[data-testid="stHeader"] {{ background: transparent; height: 2.4rem; top: 3.25rem; }}
 [data-testid="stAppDeployButton"] {{ display: none; }}
-.block-container {{ padding-top: 1.1rem; max-width: 1500px; }}
-[data-testid="stSidebarHeader"] img, [data-testid="stHeaderLogo"] {{ height: 2.4rem !important;
-  max-height: 2.4rem !important; width: auto !important; }}
+.block-container {{ padding-top: 3.9rem; max-width: 1500px; }}
+[data-testid="stSidebar"] {{ top: 3.25rem; height: calc(100vh - 3.25rem) !important; }}
+[data-testid="stSidebarHeader"] {{ height: 2.6rem; padding-top: .6rem; }}
 
 /* Sol menü: beyaz panel, bölüm başlıkları, seçili satırda lacivert çizgi */
 [data-testid="stSidebar"] {{ background: #ffffff; border-right: 1px solid #e5e7ea; }}
@@ -53,18 +54,27 @@ TEMA_CSS = f"""
 [data-testid="stSidebarNav"] a[aria-current="page"] {{ background: #eaf1fa; border-left-color: {VURGU}; }}
 [data-testid="stSidebarNav"] a[aria-current="page"] span {{ color: {VURGU}; font-weight: 700; }}
 
-/* Kabuk çubuğu: logo · uygulama adı · kırıntı yolu · veri tarihi (navigasyon değil) */
-.albond-kabuk {{ display: flex; align-items: center; gap: 14px; margin: 0 0 .35rem 0;
-  padding: 0 16px; height: 46px; background: {KABUK}; border-radius: 10px; color: #fff;
-  box-shadow: 0 1px 3px rgba(29,45,62,.25); }}
-.albond-kabuk .ad {{ font-weight: 700; font-size: .92rem; letter-spacing: .01em; white-space: nowrap; }}
-.albond-kabuk .ad b {{ color: #fff; letter-spacing: .08em; margin-right: 8px; }}
-.albond-kabuk .ad span {{ color: #b7c3d1; font-weight: 500; }}
-.albond-kabuk .ayrac {{ width: 1px; height: 22px; background: #3d5068; }}
-.albond-kabuk .bosluk {{ flex: 1; }}
-.albond-kabuk .tarih {{ color: #d5dde7; font-size: .78rem; white-space: nowrap; }}
-.albond-kabuk .nokta {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-  background: #36b37e; margin-right: 7px; vertical-align: middle; }}
+/* Kimlik şeridi: tam genişlik, sabit; logo · başlık · alt başlık | tarih · rozet · avatar
+   (navigasyon değil; menü solda) */
+.albond-serit {{ position: fixed; top: 0; left: 0; right: 0; height: 3.25rem; z-index: 999991;
+  background: {KABUK}; color: #fff; display: flex; align-items: center; gap: 14px;
+  padding: 0 18px; box-shadow: 0 1px 4px rgba(15,30,50,.35); border-top: 3px solid #16263d; }}
+.albond-serit .logo {{ background: #fff; border-radius: 6px; height: 2.2rem; padding: 2px 10px;
+  display: flex; align-items: center; }}
+.albond-serit .logo img {{ height: 1.9rem; width: auto; display: block; }}
+.albond-serit .logo img.simge {{ display: none; }}
+.albond-serit .baslik {{ font-weight: 800; font-size: 1.02rem; letter-spacing: -.01em; white-space: nowrap; }}
+.albond-serit .ayrac {{ width: 1px; height: 1.3rem; background: rgba(255,255,255,.28); }}
+.albond-serit .alt {{ font-size: .8rem; color: #c9d4e2; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }}
+.albond-serit .bosluk {{ flex: 1; }}
+.albond-serit .tarih {{ font-size: .8rem; color: #dbe3ee; white-space: nowrap; font-variant-numeric: tabular-nums; }}
+.albond-serit .rozet {{ border: 1.5px solid rgba(255,255,255,.85); border-radius: 999px; padding: 2px 11px;
+  font-size: .68rem; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }}
+.albond-serit .rozet i {{ display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #36b37e; margin-right: 6px; vertical-align: 1px; }}
+.albond-serit .avatar {{ width: 2rem; height: 2rem; border-radius: 50%; background: #fff; color: {KABUK};
+  display: grid; place-items: center; font-weight: 800; font-size: .72rem; letter-spacing: .02em; flex: 0 0 2rem; }}
 .albond-iz {{ font-size: .8rem; color: #6a6d70; margin: .55rem 0 .1rem 2px; }}
 .albond-iz span {{ color: #8a8f96; margin: 0 6px; }}
 .albond-iz b {{ color: #32363a; font-weight: 600; }}
@@ -126,10 +136,15 @@ h4 {{ color: #1d2d3e !important; font-weight: 700 !important; font-size: 1rem !i
 
 /* ===== TELEFON (≤ 640 px): sade, tek sütun, büyük KPI ===== */
 @media (max-width: 640px) {{
-  .block-container {{ padding: 3.1rem .7rem 2.5rem .7rem !important; }}
-  .albond-kabuk {{ height: 40px; padding: 0 12px; gap: 10px; border-radius: 8px; }}
-  .albond-kabuk .ad span, .albond-kabuk .ayrac {{ display: none; }}
-  .albond-kabuk .tarih {{ font-size: .7rem; }}
+  .block-container {{ padding: 5.2rem .7rem 2.5rem .7rem !important; }}
+  .albond-serit {{ gap: 9px; padding: 0 10px; }}
+  .albond-serit .alt, .albond-serit .ayrac, .albond-serit .rozet {{ display: none; }}
+  .albond-serit .baslik {{ font-size: .88rem; }}
+  .albond-serit .logo {{ height: 1.9rem; padding: 2px 6px; }}
+  .albond-serit .logo img.genis {{ display: none; }}
+  .albond-serit .logo img.simge {{ display: block; height: 1.6rem; }}
+  .albond-serit .tarih {{ font-size: .68rem; }}
+  .albond-serit .avatar {{ width: 1.7rem; height: 1.7rem; flex-basis: 1.7rem; font-size: .62rem; }}
   .albond-iz {{ font-size: .72rem; margin-top: .35rem; }}
   h1 {{ font-size: 1.25rem !important; padding: .2rem 0 !important; }}
   h3 {{ font-size: .95rem !important; }}
@@ -170,9 +185,28 @@ h4 {{ color: #1d2d3e !important; font-weight: 700 !important; font-size: 1rem !i
 """
 
 
+@st.cache_data(show_spinner=False)
+def _logo_veri(ad="albond_logo_yatay.png"):
+    import base64
+    yol = Path(__file__).parent / "gorsel" / ad
+    return "data:image/png;base64," + base64.b64encode(yol.read_bytes()).decode()
+
+
 def tema_uygula():
-    """Tema stilleri (app.py her çalışmada, şifre ekranından önce çağırır)."""
+    """Tema stilleri + tam genişlik kimlik şeridi (app.py her çalışmada, şifre
+    ekranından önce çağırır: şifre ekranında da şerit görünür)."""
     st.markdown(TEMA_CSS, unsafe_allow_html=True)
+    zaman = veri_tarihi()
+    tarih = f"Veri {tarih_saat(zaman)}" if zaman else "Veri yok"
+    rozet = "CANLI · EXCEL" if veri.excel_klasoru_var_mi() else "BULUT ÖZETİ"
+    st.markdown(
+        f'<div class="albond-serit"><div class="logo"><img class="genis" src="{_logo_veri()}" alt="ALBOND">'
+        f'<img class="simge" src="{_logo_veri("albond_simge.png")}" alt="ALBOND"></div>'
+        '<div class="baslik">Profil İmalat Raporları</div><div class="ayrac"></div>'
+        '<div class="alt">Pres, fire, enerji, toz boya ve İK üretim panosu</div>'
+        f'<div class="bosluk"></div><div class="tarih">{tarih}</div>'
+        f'<div class="rozet"><i></i>{rozet}</div><div class="avatar">AL</div></div>',
+        unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -191,15 +225,8 @@ def veri_tarihi():
 
 
 def kabuk_cubugu(bolum, sayfa):
-    """İnce başlık şeridi + kırıntı yolu (Ana Sayfa › bölüm › sayfa)."""
+    """Kırıntı yolu (Ana Sayfa › bölüm › sayfa); şerit tema_uygula'da."""
     import html
-    zaman = veri_tarihi()
-    tarih = f"Veri: {tarih_saat(zaman)}" if zaman else "Veri yok"
-    st.markdown(
-        '<div class="albond-kabuk"><div class="ad"><b>ALBOND</b><span>Profil İmalat · '
-        'Üretim Yönetim Panosu</span></div><div class="bosluk"></div>'
-        f'<div class="tarih"><span class="nokta"></span>{tarih}</div></div>',
-        unsafe_allow_html=True)
     iz = ["Ana Sayfa"] if sayfa == "Ana Sayfa" else ["Ana Sayfa", bolum, sayfa]
     parca = '<span>›</span>'.join(
         f"<b>{html.escape(x)}</b>" if i == len(iz) - 1 else html.escape(x) for i, x in enumerate(iz))
