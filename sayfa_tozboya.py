@@ -13,7 +13,7 @@ import streamlit as st
 
 from ortak import SONUK, YAZI, AY_ADI, PALET, TEK_RENK, ay_etiketi, kaynak_notu, rapor_verisi, sayi
 
-st.title("🎨 Toz Boya Üretimleri Aylık 2025–2026")
+st.title("Toz Boya Üretimleri Aylık 2025–2026")
 
 veri_ = rapor_verisi("tozboya_aylik")
 if veri_ is None or veri_[0].empty:

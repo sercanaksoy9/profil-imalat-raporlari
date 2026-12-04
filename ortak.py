@@ -16,154 +16,194 @@ PALET = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17",
          "#6a4ce2", "#ec4647"]
 PRES_RENK = alt.Scale(domain=['6"', '8"'], range=PALET[:2])
 TEK_RENK = PALET[0]
-ZEMIN = "#f4f5f2"      # sayfa / grafik zemini (çubuklar arası boşluk rengi)
+ZEMIN = "#ffffff"      # grafik zemini = kart rengi (çubuklar arası boşluk rengi)
+SAYFA = "#f5f6f7"      # sayfa zemini (açık gri, kartlar bunun üstünde beyaz)
+OFIS_ZEMIN = "#f4f5f2" # Sanal Ofis zemini (sahne görünümü değişmesin)
 SONUK = "#a3abb8"      # "geri kalanı" gibi ikincil kalemler
 YAZI = "#3d4654"       # grafik üstü değer etiketleri
+VURGU = "#1b4f8a"      # tek vurgu rengi (lacivert): seçili menü, bağlantı, şerit
+KABUK = "#1d2d3e"      # ince başlık şeridi (kabuk çubuğu)
 # Sanal ofis agent durumları (paletten)
 DURUM_RENK = {"normal": PALET[5], "dikkat": PALET[3], "alarm": PALET[7], "veri yok": SONUK}
 
-TEMA_CSS = """
+# Grafiklerin zemini kart rengi (Streamlit temasında grafik zemini sayfa grisi olurdu)
+@alt.theme.register("albond", enable=True)
+def _altair_tema():
+    return alt.theme.ThemeConfig({"config": {"background": ZEMIN}})
+
+
+TEMA_CSS = f"""
 <style>
-/* Üst menü şeridi */
-[data-testid="stHeader"] { background: #f4f5f2; border-bottom: 1px solid #e1e4e8; }
-[data-testid="stAppDeployButton"] { display: none; }
-.block-container { padding-top: 3.6rem; max-width: 1500px; }
-/* Logo: sol menünün üstünde, okunur boyda */
-[data-testid="stSidebarHeader"] img, [data-testid="stHeaderLogo"] { height: 2.4rem !important; max-height: 2.4rem !important; width: auto !important; }
+/* ===== Kurumsal tema: gri zemin, beyaz kartlar, tek lacivert vurgu ===== */
+[data-testid="stHeader"] {{ background: transparent; height: 2.6rem; }}
+[data-testid="stAppDeployButton"] {{ display: none; }}
+.block-container {{ padding-top: 1.1rem; max-width: 1500px; }}
+[data-testid="stSidebarHeader"] img, [data-testid="stHeaderLogo"] {{ height: 2.4rem !important;
+  max-height: 2.4rem !important; width: auto !important; }}
 
-[data-testid="stSidebar"] { background: #eceee9; border-right: 1px solid #e1e4e8; }
-/* Sol sayfa menüsü (masaüstü) */
-[data-testid="stSidebarNav"] a { border-radius: 8px; padding: 6px 10px; margin: 1px 0; }
-[data-testid="stSidebarNav"] a span { color: #3d4654; font-weight: 500;
-  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-[data-testid="stSidebarNav"] a[aria-current="page"] { background: #e3ecf8; }
-[data-testid="stSidebarNav"] a[aria-current="page"] span { color: #1f4f8f; font-weight: 700; }
+/* Sol menü: beyaz panel, bölüm başlıkları, seçili satırda lacivert çizgi */
+[data-testid="stSidebar"] {{ background: #ffffff; border-right: 1px solid #e5e7ea; }}
+[data-testid="stNavSectionHeader"] {{ font-size: .68rem !important; font-weight: 700 !important;
+  letter-spacing: .1em; text-transform: uppercase; color: #8590a0 !important; margin-top: .7rem; }}
+[data-testid="stSidebarNav"] a {{ border-radius: 6px; padding: 5px 10px; margin: 1px 0;
+  border-left: 3px solid transparent; }}
+[data-testid="stSidebarNav"] a span {{ color: #32363a; font-weight: 500;
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
+[data-testid="stSidebarNav"] a:hover {{ background: #f2f4f7; }}
+[data-testid="stSidebarNav"] a[aria-current="page"] {{ background: #eaf1fa; border-left-color: {VURGU}; }}
+[data-testid="stSidebarNav"] a[aria-current="page"] span {{ color: {VURGU}; font-weight: 700; }}
 
-/* Alt bilgi (footer) */
-.albond-alt { margin-top: 3rem; padding: 22px 4px 6px 4px; border-top: 1px solid #e1e4e8;
+/* Kabuk çubuğu: logo · uygulama adı · kırıntı yolu · veri tarihi (navigasyon değil) */
+.albond-kabuk {{ display: flex; align-items: center; gap: 14px; margin: 0 0 .35rem 0;
+  padding: 0 16px; height: 46px; background: {KABUK}; border-radius: 10px; color: #fff;
+  box-shadow: 0 1px 3px rgba(29,45,62,.25); }}
+.albond-kabuk .ad {{ font-weight: 700; font-size: .92rem; letter-spacing: .01em; white-space: nowrap; }}
+.albond-kabuk .ad b {{ color: #fff; letter-spacing: .08em; margin-right: 8px; }}
+.albond-kabuk .ad span {{ color: #b7c3d1; font-weight: 500; }}
+.albond-kabuk .ayrac {{ width: 1px; height: 22px; background: #3d5068; }}
+.albond-kabuk .bosluk {{ flex: 1; }}
+.albond-kabuk .tarih {{ color: #d5dde7; font-size: .78rem; white-space: nowrap; }}
+.albond-kabuk .nokta {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: #36b37e; margin-right: 7px; vertical-align: middle; }}
+.albond-iz {{ font-size: .8rem; color: #6a6d70; margin: .55rem 0 .1rem 2px; }}
+.albond-iz span {{ color: #8a8f96; margin: 0 6px; }}
+.albond-iz b {{ color: #32363a; font-weight: 600; }}
+
+/* Alt bilgi */
+.albond-alt {{ margin-top: 3rem; padding: 18px 4px 6px 4px; border-top: 1px solid #e5e7ea;
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  color: #6b7585; font-size: .8rem; }
-.albond-alt b { color: #3d4654; letter-spacing: .08em; }
+  color: #6a6d70; font-size: .78rem; }}
+.albond-alt b {{ color: #32363a; letter-spacing: .08em; }}
 
-/* Marka şeridi: düz, sade */
-.albond-bant { display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap; margin: 0 0 1.1rem 0; padding: 10px 16px;
-  background: #fcfcfb; border: 1px solid #e1e4e8; border-left: 3px solid #2f6fbf;
-  border-radius: 10px; }
-.albond-bant .marka { font-weight: 700; letter-spacing: .02em; color: #3d4654; font-size: .9rem; }
-.albond-bant .marka span { color: #5b6b82; font-weight: 600; letter-spacing: .04em;
-  margin-left: 10px; font-size: .9rem; }
-.albond-bant .canli { color: #6b7585; font-size: .8rem; white-space: nowrap; }
-.albond-bant .nokta { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-  background: #2e9e5b; margin-right: 6px; vertical-align: middle; }
+/* Başlıklar: sade, sıkı */
+h1 {{ font-size: 1.55rem !important; font-weight: 700 !important; letter-spacing: -.01em;
+  color: #1d2d3e !important; padding: .35rem 0 .3rem 0 !important; }}
+h3 {{ font-size: 1.02rem !important; font-weight: 700 !important; color: #1d2d3e !important; }}
+h4 {{ color: #1d2d3e !important; font-weight: 700 !important; font-size: 1rem !important; }}
 
-/* Başlıklar */
-h1 { font-size: 1.85rem !important; font-weight: 800 !important; letter-spacing: -.01em;
-  color: #232b37 !important; }
-h3 { font-size: 1.05rem !important; font-weight: 700 !important; color: #3d4654 !important;
-  text-transform: none; }
-h4 { color: #2b3340 !important; font-weight: 700 !important; }
+/* KPI kartları: beyaz, ince gölge, renk yok (renk yalnız durum oklarında) */
+[data-testid="stMetric"] {{ background: #ffffff; border: 1px solid #e5e7ea; border-radius: 12px;
+  padding: 14px 16px 12px 16px; box-shadow: 0 1px 2px rgba(29,45,62,.06); height: 100%; }}
+[data-testid="stMetricLabel"] p {{ font-size: .78rem !important; font-weight: 600;
+  color: #556b82 !important; letter-spacing: .01em; }}
+[data-testid="stMetricValue"] {{ color: #1d2d3e; font-size: 1.85rem !important; line-height: 1.15;
+  font-variant-numeric: tabular-nums; }}
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {{
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
+@media (max-width: 1150px) {{
+  [data-testid="stMetric"] {{ padding: 10px 10px 8px 12px; }}
+  [data-testid="stMetricValue"] {{ font-size: 1.4rem !important; }}
+  [data-testid="stMetricLabel"] p {{ font-size: .66rem !important; }}
+}}
 
-/* Gösterge kartları: düz zemin, ince çerçeve, gölgesiz */
-[data-testid="stMetric"] { background: #fcfcfb;
-  border: 1px solid #e1e4e8; border-left: 3px solid #2f6fbf; border-radius: 10px;
-  padding: 14px 16px 12px 16px; }
-[data-testid="stMetricLabel"] p { text-transform: uppercase; letter-spacing: .07em;
-  font-size: .72rem !important; font-weight: 600; color: #6b7585 !important; }
-[data-testid="stMetricValue"] { color: #232b37; font-size: 2rem !important; line-height: 1.15; }
-/* Uzun kart başlıkları "..." ile kesilmesin, alt satıra geçsin */
-[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
-  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-/* Orta genişlikte (4 kart yan yana sığmayınca) rakamlar kesilmesin */
-@media (max-width: 1150px) {
-  [data-testid="stMetric"] { padding: 10px 10px 8px 12px; }
-  [data-testid="stMetricValue"] { font-size: 1.45rem !important; }
-  [data-testid="stMetricLabel"] p { font-size: .62rem !important; letter-spacing: .04em; }
-  [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
-    white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-}
+/* Grafik ve tablo kartları: beyaz */
+[data-testid="stVegaLiteChart"] {{ background: #ffffff; border: 1px solid #e5e7ea;
+  border-radius: 12px; padding: 12px 10px 6px 10px; box-shadow: 0 1px 2px rgba(29,45,62,.06);
+  overflow: hidden; }}
+[data-testid="stDataFrame"] {{ border-radius: 8px; background: #ffffff; }}
+[data-testid="stExpander"] details {{ background: #ffffff; border-color: #e5e7ea; border-radius: 10px; }}
 
-/* Grafik ve tablo kartları */
-[data-testid="stVegaLiteChart"] { background: transparent; border: 1px solid #e1e4e8;
-  border-radius: 10px; padding: 10px 8px 4px 8px; }
-[data-testid="stDataFrame"] { border-radius: 10px; }
+/* Filtre çubuğu: sayfanın üstündeki seçim satırları beyaz şerit içinde */
+/* (seçici tek satırda: satır başındaki ">" markdown alıntısı sanılıyor) */
+.block-container > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]:has([data-testid="stSelectbox"], [data-testid="stMultiSelect"], [data-testid="stDateInput"]):not(:has([data-testid="stMetric"], [data-testid="stVegaLiteChart"], [data-testid="stDataFrame"], [data-testid="stButton"])) {{ background: #ffffff; border: 1px solid #e5e7ea; border-radius: 12px;
+  padding: 10px 14px 12px 14px; box-shadow: 0 1px 2px rgba(29,45,62,.06); }}
+[data-testid="stWidgetLabel"] p {{ font-size: .78rem !important; color: #556b82 !important; font-weight: 600; }}
+[data-baseweb="tag"] {{ background: {VURGU} !important; }}
 
-/* Sekmeler */
-[data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid #e1e4e8; }
-[data-baseweb="tab"] { font-weight: 600; padding: 8px 14px !important; border-radius: 8px 8px 0 0; }
-[data-baseweb="tab"][aria-selected="true"] { background: #e8eef7; }
+/* Sekmeler: alt çizgili, lacivert */
+[data-baseweb="tab-list"] {{ gap: 2px; border-bottom: 1px solid #e5e7ea; }}
+[data-baseweb="tab"] {{ font-weight: 600; padding: 8px 14px !important; }}
+[data-baseweb="tab"][aria-selected="true"] p {{ color: {VURGU}; }}
+[data-baseweb="tab-highlight"] {{ background: {VURGU} !important; height: 3px !important; }}
 
-/* Açıklama yazıları */
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #5f6978 !important; }
-/* Telefon menüsü (yalnız dar ekranda görünür) */
-.st-key-mobil_menu { display: none !important; }
+/* Bilgi kutuları: beyaz, solda durum çizgisi */
+[data-testid="stAlert"] > div {{ background: #ffffff !important; border: 1px solid #e5e7ea;
+  border-left: 4px solid {VURGU}; border-radius: 8px; }}
+[data-testid="stAlert"] p {{ color: #32363a !important; }}
+
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ color: #6a6d70 !important; }}
+.st-key-mobil_menu {{ display: none !important; }}
 
 /* ===== TELEFON (≤ 640 px): sade, tek sütun, büyük KPI ===== */
-@media (max-width: 640px) {
-  .block-container { padding: 3.3rem .7rem 2.5rem .7rem !important; }
-  .albond-bant { padding: 8px 12px; margin-bottom: .5rem; border-radius: 8px; }
-  .albond-bant .marka { font-size: .85rem; }
-  .albond-bant .marka span { display: none; }
-  .albond-bant .canli { font-size: .72rem; }
-  h1 { font-size: 1.3rem !important; padding: .2rem 0 !important; }
-  h3 { font-size: .95rem !important; }
-  h4 { font-size: .95rem !important; padding: .3rem 0 !important; }
+@media (max-width: 640px) {{
+  .block-container {{ padding: 3.1rem .7rem 2.5rem .7rem !important; }}
+  .albond-kabuk {{ height: 40px; padding: 0 12px; gap: 10px; border-radius: 8px; }}
+  .albond-kabuk .ad span, .albond-kabuk .ayrac {{ display: none; }}
+  .albond-kabuk .tarih {{ font-size: .7rem; }}
+  .albond-iz {{ font-size: .72rem; margin-top: .35rem; }}
+  h1 {{ font-size: 1.25rem !important; padding: .2rem 0 !important; }}
+  h3 {{ font-size: .95rem !important; }}
+  h4 {{ font-size: .95rem !important; padding: .3rem 0 !important; }}
 
-  /* Sayfa menüsü: kaydırılabilir hap düğmeler */
-  .st-key-mobil_menu { display: flex !important; flex-wrap: nowrap !important;
-    overflow-x: auto; gap: 6px !important; padding-bottom: 4px; scrollbar-width: none; }
-  .st-key-mobil_menu::-webkit-scrollbar { display: none; }
-  .st-key-mobil_menu > div { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
-  .st-key-mobil_menu a { background: #fcfcfb; border: 1px solid #d9dde3; border-radius: 999px;
-    padding: 6px 13px !important; min-height: 38px; white-space: nowrap; }
-  .st-key-mobil_menu a[aria-current="page"], .st-key-mobil_menu a:has(span[data-testid="stPageLink-active"]) {
-    background: #e3ecf8; border-color: #2f6fbf; }
+  .st-key-mobil_menu {{ display: flex !important; flex-wrap: nowrap !important;
+    overflow-x: auto; gap: 6px !important; padding-bottom: 4px; scrollbar-width: none; }}
+  .st-key-mobil_menu::-webkit-scrollbar {{ display: none; }}
+  .st-key-mobil_menu > div {{ flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }}
+  .st-key-mobil_menu a {{ background: #ffffff; border: 1px solid #d9dde3; border-radius: 999px;
+    padding: 6px 13px !important; min-height: 38px; white-space: nowrap; }}
+  .st-key-mobil_menu a[aria-current="page"], .st-key-mobil_menu a:has(span[data-testid="stPageLink-active"]) {{
+    background: #eaf1fa; border-color: {VURGU}; }}
 
-  /* KPI kartları: 2'li ızgara */
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
-    > [data-testid="stElementContainer"] > [data-testid="stMetric"]) { gap: .5rem !important; }
+    > [data-testid="stElementContainer"] > [data-testid="stMetric"]) {{ gap: .5rem !important; }}
   [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"]
-    > [data-testid="stElementContainer"] > [data-testid="stMetric"]) {
-    min-width: calc(50% - .25rem) !important; flex: 1 1 calc(50% - .25rem) !important; }
-  [data-testid="stMetric"] { padding: 9px 10px 8px 11px; border-left-width: 3px; }
-  [data-testid="stMetricValue"] { font-size: 1.5rem !important; }
-  [data-testid="stMetricLabel"] p { font-size: .6rem !important; letter-spacing: .03em; }
-  [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
-    white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-  [data-testid="stMetricDelta"] { font-size: .75rem; }
+    > [data-testid="stElementContainer"] > [data-testid="stMetric"]) {{
+    min-width: calc(50% - .25rem) !important; flex: 1 1 calc(50% - .25rem) !important; }}
+  [data-testid="stMetric"] {{ padding: 9px 10px 8px 11px; }}
+  [data-testid="stMetricValue"] {{ font-size: 1.45rem !important; }}
+  [data-testid="stMetricLabel"] p {{ font-size: .64rem !important; }}
+  [data-testid="stMetricDelta"] {{ font-size: .75rem; }}
 
-  /* Seçimler: salt-okunur tarih kutusu başlıkta zaten yazıyor */
-  [data-testid="stColumn"]:has(input[type="text"]:disabled):not(:has([data-baseweb="select"])) {
-    display: none; }
+  [data-testid="stColumn"]:has(input[type="text"]:disabled):not(:has([data-testid="stSelectbox"])) {{
+    display: none; }}
+  [data-baseweb="tab"] {{ padding: 10px 12px !important; min-height: 44px; }}
+  [data-testid="stAlert"] p, [data-testid="stAlert"] div {{ font-size: .8rem !important; }}
+  [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ font-size: .72rem !important; }}
+  [data-testid="stVegaLiteChart"] {{ padding: 6px 2px 2px 2px; }}
 
-  /* Sekmeler: parmakla dokunmaya uygun */
-  [data-baseweb="tab"] { padding: 10px 12px !important; min-height: 44px; }
-
-  /* Uyarı ve açıklamalar küçük */
-  [data-testid="stAlert"] p, [data-testid="stAlert"] div { font-size: .8rem !important; }
-  [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { font-size: .72rem !important; }
-
-  /* Grafikler kenara kadar */
-  [data-testid="stVegaLiteChart"] { padding: 6px 2px 2px 2px; }
-
-  /* Kalabalık ayrıntı tabloları telefonda gizli (CSV düğmesi kalır) */
-  [class*="st-key-masaustu_"] > * { display: none !important; }
-  [class*="st-key-masaustu_"]::before { display: block; padding: 10px 12px; color: #6b7585;
-    font-size: .8rem; border: 1px dashed #cfd4db; border-radius: 10px;
-    content: "📋 Ayrıntılı tablo telefonda gizli. Masaüstünde açın ya da CSV indirin."; }
-}
+  [class*="st-key-masaustu_"] > * {{ display: none !important; }}
+  [class*="st-key-masaustu_"]::before {{ display: block; padding: 10px 12px; color: #6a6d70;
+    font-size: .8rem; border: 1px dashed #cfd4db; border-radius: 10px; background: #fff;
+    content: "📋 Ayrıntılı tablo telefonda gizli. Masaüstünde açın ya da CSV indirin."; }}
+}}
 </style>
 """
 
 
 def tema_uygula():
-    """Kart/şerit stilleri ve üstte marka şeridi (app.py her çalışmada çağırır)."""
-    import time
+    """Tema stilleri (app.py her çalışmada, şifre ekranından önce çağırır)."""
     st.markdown(TEMA_CSS, unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def veri_tarihi():
+    """En son değişen rapor dosyasının zamanı (bu bilgisayarda Excel'ler, bulutta
+    senkron özeti). Klasör listesi _excel_listesi'nden gelir, ayrıca taranmaz."""
+    zamanlar = []
+    for y in _excel_listesi():
+        try:
+            zamanlar.append(Path(y).stat().st_mtime)
+        except OSError:
+            pass
+    if not zamanlar:
+        zamanlar = [v.get("degisme", 0) for v in veri.bulut_bilgisi().get("raporlar", {}).values()]
+    return max(zamanlar, default=None)
+
+
+def kabuk_cubugu(bolum, sayfa):
+    """İnce başlık şeridi + kırıntı yolu (Ana Sayfa › bölüm › sayfa)."""
+    import html
+    zaman = veri_tarihi()
+    tarih = f"Veri: {tarih_saat(zaman)}" if zaman else "Veri yok"
     st.markdown(
-        '<div class="albond-bant"><div class="marka">Üretim Yönetim Panosu<span>Pres · Fire · '
-        'Enerji · Toz Boya · İK</span></div><div class="canli"><span class="nokta"></span>CANLI · '
-        f'{tarih_saat(time.time())}</div></div>', unsafe_allow_html=True)
+        '<div class="albond-kabuk"><div class="ad"><b>ALBOND</b><span>Profil İmalat · '
+        'Üretim Yönetim Panosu</span></div><div class="bosluk"></div>'
+        f'<div class="tarih"><span class="nokta"></span>{tarih}</div></div>',
+        unsafe_allow_html=True)
+    iz = ["Ana Sayfa"] if sayfa == "Ana Sayfa" else ["Ana Sayfa", bolum, sayfa]
+    parca = '<span>›</span>'.join(
+        f"<b>{html.escape(x)}</b>" if i == len(iz) - 1 else html.escape(x) for i, x in enumerate(iz))
+    st.markdown(f'<div class="albond-iz">{parca}</div>', unsafe_allow_html=True)
 
 
 def alt_bilgi():

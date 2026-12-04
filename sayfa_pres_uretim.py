@@ -22,7 +22,7 @@ TOPLANAN = ["hammadde", "testere", "brut_dk", "net_dk", "durus_dk", "setup", "de
             "calismayan_kalip", "biyet_adet", *DURUS_ADI]
 GUN_ADI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 
-st.title("🏭 Pres Üretim Raporu")
+st.title("Pres Üretim Raporu")
 
 ozet_veri = rapor_verisi("pres_rapor_ozet")
 if ozet_veri is None or ozet_veri[0].empty:

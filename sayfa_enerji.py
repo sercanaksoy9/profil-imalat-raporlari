@@ -12,7 +12,7 @@ import streamlit as st
 from ortak import ZEMIN, SONUK, PALET, ay_etiketi, kaynak_notu, rapor_verisi, sayi
 from raporlar import enerji_ozet
 
-st.title("⚡ Enerji Sarfiyatlar 2026")
+st.title("Enerji Sarfiyatlar 2026")
 
 veri_ = rapor_verisi("enerji")
 if veri_ is None or veri_[0].empty:

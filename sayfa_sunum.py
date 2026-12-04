@@ -9,7 +9,7 @@ from ortak import rapor_verisi
 from sunum_html import dosya_adi as html_adi, sunum_html
 from sunum_uret import AY_ADI, GEREKEN, dosya_adi, sunum_uret
 
-st.title("📊 Aylık Sunum")
+st.title("Aylık Sunum")
 st.caption("Üst yönetime giden 'Pres Üretim Raporları' sunumu. Şablonun tasarımı ve slayt "
            "sırası aynı kalır; grafikler seçilen aya kadar olan verilerle doldurulur.")
 

@@ -19,7 +19,7 @@ from raporlar import izin_turleri
 EKSEN = alt.Axis(labelExpr="replace(datum.label, ',', '.')")
 GUN_SAAT = 8
 
-st.title("👥 İK · Kadro, İzin, Yoklama")
+st.title("İK · Kadro, İzin, Yoklama")
 st.caption("🔒 Kişisel veri içerir. Bulut panosu şifre arkasındadır; doğum tarihi alınmaz.")
 
 norm_v, kadro_v = rapor_verisi("ik_norm"), rapor_verisi("ik_kadro")
