@@ -70,11 +70,16 @@
    "degisme": 1795783979,
    "kayit": 1612
   },
+  "ik_puantaj": {
+   "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
+   "degisme": 1796637013,
+   "kayit": 180
+  },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
    "degisme": 1796626900,
    "kayit": 74
   }
  },
- "olusturma": "2026-12-07T14:08:06"
+ "olusturma": "2026-12-07T14:23:05"
 }
