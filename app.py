@@ -4,11 +4,54 @@ Veri klasörüne (ALBOND RAPORLAR) giren rapor dosyalarını okur ve pano olarak
 gösterir. Her rapor sol menüde bir başlıktır. Klasördeki dosyalar
 değişince pano kendini yeniler (1 dakikada bir bakar).
 """
+import importlib
+import os
+import sys
+from pathlib import Path
+
 import streamlit as st
 
 import ortak
 import parola
 import veri
+
+# Bulutta git pull sonrası Streamlit sayfa dosyalarını yeniden okur ama daha önce
+# import edilmiş yardımcı modülleri (raporlar, ajanlar ...) eski haliyle bellekte
+# tutabiliyor: yeni sayfa eski modülden olmayan bir adı isteyince ImportError.
+# Dosyası yüklendiğinden sonra değişen yerel modül, bağımlılık sırasıyla tazelenir.
+YEREL_MODULLER = ("veri", "raporlar", "ortak", "parola", "musteriler", "ajanlar", "tutanak",
+                  "ofis_sahne", "ozet_pdf", "sunum_html", "sunum_uret")
+
+
+def _surec_baslangici():
+    """Sunucu sürecinin başlama zamanı (Linux /proc; başka sistemde None)."""
+    try:
+        return os.stat(f"/proc/{os.getpid()}").st_ctime
+    except OSError:
+        return None
+
+
+@st.cache_resource
+def _yukleme_zamanlari():
+    return {}
+
+
+def moduller_tazele():
+    bilinen, bas = _yukleme_zamanlari(), _surec_baslangici()
+    kok = Path(__file__).resolve().parent
+    for ad in YEREL_MODULLER:
+        m = sys.modules.get(ad)
+        yol = Path(getattr(m, "__file__", "") or "")
+        if m is None or yol.resolve().parent != kok or not yol.exists():
+            continue
+        degisme = yol.stat().st_mtime
+        onceki = bilinen.get(ad, bas)
+        if onceki is not None and degisme > onceki:
+            importlib.reload(m)
+        bilinen[ad] = degisme if onceki is None else max(degisme, onceki)
+
+
+moduller_tazele()
 
 st.set_page_config(page_title="ALBOND · Profil İmalat Raporları",
                    page_icon="gorsel/albond_simge.png", layout="wide")
