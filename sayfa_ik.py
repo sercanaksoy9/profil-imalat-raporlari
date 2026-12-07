@@ -164,6 +164,8 @@ DURUM_RENK = {"Çalıştı": TEK_RENK, "Devamsızlık": PALET[1], "Raporlu": PAL
 def puantaj_sekmesi(pv):
     if pv is None or pv[0].empty:
         yok_mesaji("PROFİL İMALAT PUANTAJ KONTROL")
+        st.caption("Bulut panosunda puantaj, fabrikadaki senkron (12:00 / 18:00) dosyayı ilk kez "
+                   "gönderdikten sonra görünür.")
         return
     t, ad_, degisme, mod = pv
     kaynak_notu(ad_, degisme, mod)
