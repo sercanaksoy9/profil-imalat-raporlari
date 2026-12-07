@@ -284,23 +284,27 @@ def puantaj_sekmesi(pv):
                 f"**{r.ad}** {int(r.d_gun)} gün" + (f" ({int(r.ardisik)} gün üst üste)" if r.ardisik >= 2 else "")
                 for r in kritik.itertuples()))
 
-        # --- Gün gün gelmeyenler (saat)
-        st.markdown("**Gün gün gelmeme (saat)**")
-        gd = gel.groupby(["gun", "kategori"])["saat"].sum().reset_index()
-        gd["kisi"] = gel.groupby(["gun", "kategori"])["ad"].apply(lambda s: ", ".join(sorted(set(s)))).values
+        # --- En çok gelmeyenler: kişi başı toplam saat, renk = neden
+        kb = gel.groupby(["ad", "kategori"])["saat"].sum().reset_index()
+        top_k = kb.groupby("ad")["saat"].sum().sort_values(ascending=False).head(10)
+        kb = kb[kb["ad"].isin(top_k.index)]
+        etik = top_k.rename("toplam").reset_index()
+        etik["metin"] = etik["toplam"].map(_saat_gun)
+        st.markdown("**En çok gelmeyenler** · ilk 10 kişi, toplam saat")
+        y = alt.Y("ad:N", sort=list(top_k.index), title=None, axis=alt.Axis(labelFontSize=12, labelLimit=240))
         st.altair_chart(
-            alt.Chart(gd).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
-                x=alt.X("yearmonthdate(gun):O", title=None,
-                        axis=alt.Axis(labelAngle=0, format="%d.%m")),
-                y=alt.Y("saat:Q", title="Saat", axis=EKSEN, stack=True),
+            (alt.Chart(kb).mark_bar(height=20).encode(
+                y=y, x=alt.X("saat:Q", title=None, stack=True, axis=None,
+                             scale=alt.Scale(domainMax=float(top_k.max()) * 1.35)),
                 color=alt.Color("kategori:N", title=None, sort=sira, legend=alt.Legend(orient="top"),
                                 scale=alt.Scale(domain=sira, range=[KAT_RENK[c] for c in sira])),
-                tooltip=[alt.Tooltip("gun:T", title="Gün", format="%d.%m"),
-                         alt.Tooltip("kategori:N", title="Durum"), alt.Tooltip("saat:Q", title="Saat"),
-                         alt.Tooltip("kisi:N", title="Kimler")])
-            .properties(height=230), width="stretch")
+                tooltip=[alt.Tooltip("ad:N", title="Ad"), alt.Tooltip("kategori:N", title="Neden"),
+                         alt.Tooltip("saat:Q", title="Saat")])
+             + alt.Chart(etik).mark_text(align="left", dx=6, fontSize=12, color=YAZI).encode(
+                y=y, x="toplam:Q", text="metin:N"))
+            .properties(height=30 * len(top_k) + 40), width="stretch")
 
-    # Pres verimliliği: pres operasyonunun fiilî adam-saati ile pres testere çıkışı (aynı günler)
+    # Pres verimliliği: tek kart (Pres Üretim fiilî adam-saati ↔ pres testere, aynı günler)
     pres_v = rapor_verisi("pres_rapor_gunluk")
     pg = gunler[gunler["birim"] == "Pres Üretim"]
     if pres_v is not None and not pres_v[0].empty and not pg.empty:
@@ -309,19 +313,13 @@ def puantaj_sekmesi(pv):
         sa = pg.groupby("gun")["calisma"].sum()
         ortak_g = sorted(set(kg.index[kg > 0]) & set(sa.index[sa > 0]))
         if ortak_g:
-            v = pd.DataFrame({"gun": ortak_g, "kg": kg[ortak_g].values, "saat": sa[ortak_g].values})
-            v["verim"] = v["kg"] / v["saat"]
-            st.markdown(f"**Pres verimliliği** · dönem {sayi(v['kg'].sum() / v['saat'].sum(), 1)} kg / adam-saat "
-                        f"({sayi(v['kg'].sum() / 1000, 1)} ton ÷ {sayi(v['saat'].sum())} adam-saat)")
-            st.altair_chart(
-                alt.Chart(v).mark_line(point=True, color=TEK_RENK).encode(
-                    x=alt.X("yearmonthdate(gun):O", title=None, axis=alt.Axis(labelAngle=0, format="%d.%m")),
-                    y=alt.Y("verim:Q", title="kg / adam-saat", axis=EKSEN),
-                    tooltip=[alt.Tooltip("gun:T", title="Gün", format="%d.%m"),
-                             alt.Tooltip("kg:Q", title="Testere kg", format=",.0f"),
-                             alt.Tooltip("saat:Q", title="Pres adam-saat"),
-                             alt.Tooltip("verim:Q", title="kg/adam-saat", format=".1f")])
-                .properties(height=200), width="stretch")
+            top_kg, top_sa = kg[ortak_g].sum(), sa[ortak_g].sum()
+            m = st.columns([1, 2])
+            m[0].metric("Pres verimi · kg / adam-saat", sayi(top_kg / top_sa, 1),
+                        help="Pres testere kg ÷ puantajdaki Pres Üretim fiilî saati "
+                             "(yalnız iki kaynağın da girildiği günler)")
+            m[1].caption(f"{len(ortak_g)} gün ({ortak_g[0]:%d.%m}–{ortak_g[-1]:%d.%m}): "
+                         f"{sayi(top_kg / 1000, 1)} ton testere ÷ {sayi(top_sa)} adam-saat.")
 
     # Ayrıntılar: kişi × gün tablosu ve birim tablosu kapalı kutuda
     with st.expander(f"Ayrıntı · {ay_etiketi(ay)} kişi × gün tablosu"):
