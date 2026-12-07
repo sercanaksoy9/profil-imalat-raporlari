@@ -224,13 +224,31 @@ def puantaj_sekmesi(pv):
         ek = f"{sayi(gun, 1 if gun % 1 else 0)} gün · {g['ad'].nunique()} kişi" if saat else "yok"
         sutun.metric(f"{ad} · {ek}", f"{sayi(saat, 1 if saat % 1 else 0)} saat", help=yardim)
 
-    k = st.columns(5)
+    # Pres verimi (Pres Üretim fiilî adam-saati ↔ pres testere, aynı günler): kartların yanında
+    verim = None
+    pres_v = rapor_verisi("pres_rapor_gunluk")
+    pg = gunler[gunler["birim"] == "Pres Üretim"]
+    if pres_v is not None and not pres_v[0].empty and not pg.empty:
+        pr = pres_v[0]
+        kg = pr[pr["tarih"].between(ay, ay + pd.offsets.MonthEnd(0))].groupby("tarih")["testere"].sum()
+        sa = pg.groupby("gun")["calisma"].sum()
+        ortak_g = sorted(set(kg.index[kg > 0]) & set(sa.index[sa > 0]))
+        if ortak_g:
+            verim = (kg[ortak_g].sum(), sa[ortak_g].sum(), ortak_g)
+
+    # 2 sıra × 3 kart: üstte çalışma ve verim, altta gelmeme
+    k = st.columns(3) + st.columns(3)
     k[0].metric(f"Çalışılan · {len(kisi)} kişi", f"{sayi(calisma)} saat", help="Fiilî çalışma saati")
-    kart(k[1], "İzinsiz", ["İzinsiz (D)"], "D kodu: izinsiz devamsızlık (gün = 8 saat)")
-    kart(k[2], "İzinli", ["Ücretsiz izin", "Ücretli izin", "Yıllık izin"],
+    k[1].metric("Fazla mesai", f"{sayi(mesai, 1 if mesai % 1 else 0)} saat", help="Bir günde 8 saatin üstü")
+    if verim:
+        top_kg, top_sa, ortak_g = verim
+        k[2].metric(f"Pres verimi · {len(ortak_g)} gün", f"{sayi(top_kg / top_sa, 1)} kg/adam-saat",
+                    help=f"Pres testere {sayi(top_kg / 1000, 1)} ton ÷ Pres Üretim {sayi(top_sa)} adam-saat "
+                         f"({ortak_g[0]:%d.%m}–{ortak_g[-1]:%d.%m}, iki kaynağın da girildiği günler)")
+    kart(k[3], "İzinsiz", ["İzinsiz (D)"], "D kodu: izinsiz devamsızlık (gün = 8 saat)")
+    kart(k[4], "İzinli", ["Ücretsiz izin", "Ücretli izin", "Yıllık izin"],
          "Yıllık + ücretli + ücretsiz izin, saatlik izinler dahil")
-    kart(k[3], "Raporlu", ["Raporlu"])
-    k[4].metric("Fazla mesai", f"{sayi(mesai, 1 if mesai % 1 else 0)} saat", help="Bir günde 8 saatin üstü")
+    kart(k[5], "Raporlu", ["Raporlu"])
 
     if gel.empty:
         st.success("Bu dönemde izin, rapor ya da devamsızlık girilmemiş.")
@@ -305,23 +323,6 @@ def puantaj_sekmesi(pv):
              + alt.Chart(etik).mark_text(align="left", dx=6, fontSize=12, color=YAZI).encode(
                 y=y, x="toplam:Q", text="metin:N"))
             .properties(height=max(170, 32 * len(top_k) + 80)), width="stretch")
-
-    # Pres verimliliği: tek kart (Pres Üretim fiilî adam-saati ↔ pres testere, aynı günler)
-    pres_v = rapor_verisi("pres_rapor_gunluk")
-    pg = gunler[gunler["birim"] == "Pres Üretim"]
-    if pres_v is not None and not pres_v[0].empty and not pg.empty:
-        pr = pres_v[0]
-        kg = pr[pr["tarih"].between(ay, ay + pd.offsets.MonthEnd(0))].groupby("tarih")["testere"].sum()
-        sa = pg.groupby("gun")["calisma"].sum()
-        ortak_g = sorted(set(kg.index[kg > 0]) & set(sa.index[sa > 0]))
-        if ortak_g:
-            top_kg, top_sa = kg[ortak_g].sum(), sa[ortak_g].sum()
-            m = st.columns([1, 2])
-            m[0].metric("Pres verimi · kg / adam-saat", sayi(top_kg / top_sa, 1),
-                        help="Pres testere kg ÷ puantajdaki Pres Üretim fiilî saati "
-                             "(yalnız iki kaynağın da girildiği günler)")
-            m[1].caption(f"{len(ortak_g)} gün ({ortak_g[0]:%d.%m}–{ortak_g[-1]:%d.%m}): "
-                         f"{sayi(top_kg / 1000, 1)} ton testere ÷ {sayi(top_sa)} adam-saat.")
 
     # Ayrıntılar: kişi × gün tablosu ve birim tablosu kapalı kutuda
     with st.expander(f"Ayrıntı · {ay_etiketi(ay)} kişi × gün tablosu"):
