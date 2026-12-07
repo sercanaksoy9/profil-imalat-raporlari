@@ -241,10 +241,11 @@ def puantaj_sekmesi(pv):
         ks["etiket"] = ks.apply(lambda r: f"{_saat_gun(r.saat)} · {r.kisi} kişi", axis=1)
         sec = alt.selection_point(fields=["kategori"], name="kat", on="click")
         taban = alt.Chart(ks).encode(
-            y=alt.Y("kategori:N", sort=sira, title=None, axis=alt.Axis(labelFontSize=13)),
+            y=alt.Y("kategori:N", sort=sira, title=None, axis=alt.Axis(labelFontSize=13, labelLimit=200),
+                    scale=alt.Scale(paddingInner=0.35, paddingOuter=0.2)),
             x=alt.X("saat:Q", title="Saat", axis=EKSEN,
                     scale=alt.Scale(domainMax=float(ks["saat"].max()) * 1.6)))
-        cubuk = taban.mark_bar(cornerRadiusEnd=4, height=26, cursor="pointer").encode(
+        cubuk = taban.mark_bar(cornerRadiusEnd=4, cursor="pointer").encode(
             color=alt.Color("kategori:N", legend=None,
                             scale=alt.Scale(domain=sira, range=[KAT_RENK[c] for c in sira])),
             opacity=alt.condition(sec, alt.value(1), alt.value(0.35)),
@@ -254,7 +255,7 @@ def puantaj_sekmesi(pv):
         c1, c2 = st.columns([1.1, 1])
         with c1:
             st.markdown("**Gelmeme nedenleri** · kişileri görmek için çubuğa tıkla")
-            olay = st.altair_chart((cubuk + yazi).properties(height=46 * len(ks) + 20),
+            olay = st.altair_chart((cubuk + yazi).properties(height=max(170, 48 * len(ks) + 70)),
                                    width="stretch", on_select="rerun", key="ik_puantaj_kat")
         secili = None
         try:
@@ -291,9 +292,10 @@ def puantaj_sekmesi(pv):
         etik = top_k.rename("toplam").reset_index()
         etik["metin"] = etik["toplam"].map(_saat_gun)
         st.markdown("**En çok gelmeyenler** · ilk 10 kişi, toplam saat")
-        y = alt.Y("ad:N", sort=list(top_k.index), title=None, axis=alt.Axis(labelFontSize=12, labelLimit=240))
+        y = alt.Y("ad:N", sort=list(top_k.index), title=None, axis=alt.Axis(labelFontSize=12, labelLimit=240),
+                  scale=alt.Scale(paddingInner=0.3, paddingOuter=0.2))
         st.altair_chart(
-            (alt.Chart(kb).mark_bar(height=20).encode(
+            (alt.Chart(kb).mark_bar().encode(
                 y=y, x=alt.X("saat:Q", title=None, stack=True, axis=None,
                              scale=alt.Scale(domainMax=float(top_k.max()) * 1.35)),
                 color=alt.Color("kategori:N", title=None, sort=sira, legend=alt.Legend(orient="top"),
@@ -302,7 +304,7 @@ def puantaj_sekmesi(pv):
                          alt.Tooltip("saat:Q", title="Saat")])
              + alt.Chart(etik).mark_text(align="left", dx=6, fontSize=12, color=YAZI).encode(
                 y=y, x="toplam:Q", text="metin:N"))
-            .properties(height=30 * len(top_k) + 40), width="stretch")
+            .properties(height=max(170, 32 * len(top_k) + 80)), width="stretch")
 
     # Pres verimliliği: tek kart (Pres Üretim fiilî adam-saati ↔ pres testere, aynı günler)
     pres_v = rapor_verisi("pres_rapor_gunluk")
