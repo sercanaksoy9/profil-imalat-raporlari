@@ -39,76 +39,141 @@ def yok_mesaji(dosya):
 
 
 # ---------------------------------------------------------------- Kadro
+KADRO_CSS = """
+<style>
+.ik-bolumler { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 4px 0 18px 0; }
+.ik-kart { background: #fff; border: 1px solid #e5e7ea; border-radius: 14px; padding: 14px 16px 12px 16px; box-shadow: 0 1px 2px rgba(29,45,62,.06); }
+.ik-kart .bas { display: flex; justify-content: space-between; align-items: center; font-size: .8rem; font-weight: 700; letter-spacing: .04em; color: #1d2d3e; }
+.ik-kart .cip { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.ik-kart .deger { margin: 12px 0 8px 0; display: flex; align-items: baseline; gap: 6px; }
+.ik-kart .deger .sayi { font-size: 2.1rem; font-weight: 300; color: #1d2d3e; line-height: 1; font-variant-numeric: tabular-nums; }
+.ik-kart .deger .birim { font-size: .9rem; color: #6a6d70; font-weight: 600; }
+.ik-cubuk { height: 8px; background: #eef0f2; border-radius: 5px; overflow: hidden; }
+.ik-cubuk i { display: block; height: 100%; border-radius: 5px; }
+.ik-kart .dip { margin-top: 10px; border-top: 1px solid #eef0f2; padding-top: 8px; font-size: .76rem; color: #6a6d70; display: flex; justify-content: space-between; gap: 8px; }
+.ik-kart .dip span:last-child { white-space: nowrap; }
+.ik-liste { background: #fff; border: 1px solid #e5e7ea; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(29,45,62,.06); }
+.ik-liste .satir { display: grid; grid-template-columns: 110px 1fr 150px 70px; gap: 14px; align-items: center; padding: 10px 16px; border-top: 1px solid #eef0f2; font-size: .86rem; color: #32363a; }
+.ik-liste .satir:first-child { border-top: 0; }
+.ik-liste .ust { background: #f7f8f9; font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: #6a6d70; text-transform: uppercase; }
+.ik-liste .bolum { font-size: .75rem; font-weight: 700; color: #1b4f8a; }
+.ik-oran { display: flex; align-items: center; gap: 8px; font-size: .75rem; color: #6a6d70; font-variant-numeric: tabular-nums; }
+.ik-oran .ik-cubuk { flex: 1; }
+.ik-liste .eksik { text-align: right; font-weight: 700; color: #1d2d3e; }
+@media (max-width: 640px) { .ik-liste .satir { grid-template-columns: 1fr 70px; } .ik-liste .satir .bolum, .ik-liste .satir .ik-oran, .ik-liste .ust .gizle { display: none; } }
+</style>
+"""
+
+
+def _baslik(metin):
+    """Türkçe baş harf büyük: 'KALIP TASHİH' -> 'Kalıp Tashih' (str.title I/İ'yi bozar)."""
+    def kelime(k):
+        k = k.replace("I", "ı").replace("İ", "i").lower()
+        return (k[0].replace("i", "İ").replace("ı", "I").upper() + k[1:]) if k else k
+    return " ".join(kelime(k) for k in str(metin).split(" "))
+
+
+def _doluluk_renk(oran):
+    return PALET[5] if oran >= 0.9 else PALET[3] if oran >= 0.8 else PALET[7]
+
+
+def _bolum_karti(b):
+    oran = b["mevcut"] / b["norm"] if b["norm"] else 0
+    renk = _doluluk_renk(oran)
+    acik = int(b["acik"])
+    dip = f"{acik} açık pozisyon" if acik else "Kadro tam"
+    if b["fazla"]:
+        dip += f" · {int(b['fazla'])} normun üstünde"
+    return (f'<div class="ik-kart"><div class="bas">{b["bolum"]}'
+            f'<span class="cip" style="color:{renk};background:{renk}1a">%{sayi(oran * 100)}</span></div>'
+            f'<div class="deger"><span class="sayi">{sayi(b["mevcut"])}</span>'
+            f'<span class="birim">/ {sayi(b["norm"])} kişi</span></div>'
+            f'<div class="ik-cubuk"><i style="width:{min(oran, 1) * 100:.0f}%;background:{renk}"></i></div>'
+            f'<div class="dip"><span>{dip}</span><span>{b["vardiya"]}</span></div></div>')
+
+
 with sekme[0]:
     if norm_v is None or norm_v[0].empty:
         yok_mesaji("GÜNCEL NORM KADRO")
     else:
         norm, ad_, degisme, mod = norm_v
         kaynak_notu(ad_, degisme, mod)
+        st.markdown(KADRO_CSS, unsafe_allow_html=True)
         n, m = norm["norm"].sum(), norm["mevcut"].sum()
         acik = norm["ihtiyac"].clip(lower=0).sum()
         fazla = (-norm["ihtiyac"].clip(upper=0)).sum()
         k = st.columns(4)
-        k[0].metric("Norm kadro", sayi(n))
-        k[1].metric("Mevcut", sayi(m))
-        k[2].metric("Açık pozisyon", sayi(acik),
+        k[0].metric("Norm kadro", f"{sayi(n)} kişi")
+        k[1].metric("Mevcut", f"{sayi(m)} kişi")
+        k[2].metric("Açık pozisyon", f"{sayi(acik)} kişi",
                     help="Norm − mevcut, yalnız eksik olan görevler" +
                          (f" (normu aşan {sayi(fazla)} kişi ayrıca)" if fazla else ""))
-        k[3].metric("Doluluk", f"%{sayi(m / n * 100, 1)}" if n else "–")
+        k[3].metric("Doluluk", f"%{sayi(m / n * 100, 1)}" if n else "–",
+                    help="Mevcut ÷ norm. Yeşil ≥ %90, sarı %80–90, kırmızı < %80")
 
-        b = (norm.groupby("bolum", sort=False)[["norm", "mevcut"]].sum().reset_index())
-        b["doluluk"] = b["mevcut"] / b["norm"]
-        uzun = b.melt(id_vars=["bolum", "doluluk"], value_vars=["norm", "mevcut"],
-                      var_name="tür", value_name="kişi")
-        uzun["tür"] = uzun["tür"].map({"norm": "Norm", "mevcut": "Mevcut"})
-        st.subheader("Bölüm bazında norm ve mevcut")
-        st.altair_chart(
-            alt.Chart(uzun).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
-                x=alt.X("bolum:N", title=None, sort=list(b["bolum"]),
-                        axis=alt.Axis(labelAngle=0)),
-                xOffset=alt.XOffset("tür:N", sort=["Norm", "Mevcut"]),
-                y=alt.Y("kişi:Q", title="Kişi", axis=EKSEN),
-                color=alt.Color("tür:N", title=None, legend=alt.Legend(orient="top"),
-                                scale=alt.Scale(domain=["Norm", "Mevcut"],
-                                                range=[SONUK, TEK_RENK])),
-                tooltip=[alt.Tooltip("bolum:N", title="Bölüm"), alt.Tooltip("tür:N"),
-                         alt.Tooltip("kişi:Q"),
-                         alt.Tooltip("doluluk:Q", title="Doluluk", format=".0%")])
-            .properties(height=280), width="stretch")
+        # Bölüm kartları: mevcut / norm, doluluk çubuğu
+        b = (norm.assign(acik=norm["ihtiyac"].clip(lower=0), fazla=-norm["ihtiyac"].clip(upper=0),
+                         vardiya=norm["vardiya"].fillna("").str.replace(" DÜZENİ", "", regex=False).map(_baslik))
+             .groupby("bolum", sort=False)
+             .agg(norm=("norm", "sum"), mevcut=("mevcut", "sum"), acik=("acik", "sum"),
+                  fazla=("fazla", "sum"), vardiya=("vardiya", "first")).reset_index())
+        st.markdown("### Bölüm doluluğu")
+        st.markdown('<div class="ik-bolumler">' + "".join(_bolum_karti(r) for _, r in b.iterrows())
+                    + "</div>", unsafe_allow_html=True)
 
-        st.subheader("Görev bazında ihtiyaç")
-        g = norm.rename(columns={"bolum": "Bölüm", "vardiya": "Vardiya", "gorev": "Görev",
-                                 "norm": "Norm", "mevcut": "Mevcut", "ihtiyac": "İhtiyaç"})
-        g = g.sort_values(["İhtiyaç", "Bölüm"], ascending=[False, True])
-        st.dataframe(g, hide_index=True, width="stretch",
-                     column_config={"İhtiyaç": st.column_config.NumberColumn(
-                         help="Eksi değer: normun üstünde personel")})
+        # Açık pozisyonlar: yalnız eksik görevler, en büyük açık üstte
+        ac = norm[norm["ihtiyac"] > 0].sort_values(["ihtiyac", "bolum"], ascending=[False, True])
+        st.markdown(f"### Açık pozisyonlar · {sayi(acik)} kişi")
+        if ac.empty:
+            st.success("Bütün görevlerde kadro normu dolu.")
+        else:
+            satirlar = "".join(
+                f'<div class="satir"><span class="bolum">{r.bolum}</span><span>{_baslik(str(r.gorev).split(" (")[0])}'
+                f'</span><div class="ik-oran"><div class="ik-cubuk"><i style="width:{r.mevcut / r.norm * 100:.0f}%;'
+                f'background:{_doluluk_renk(r.mevcut / r.norm)}"></i></div>{int(r.mevcut)}/{int(r.norm)}</div>'
+                f'<span class="eksik">{int(r.ihtiyac)} kişi</span></div>'
+                for r in ac.itertuples())
+            st.markdown('<div class="ik-liste"><div class="satir ust"><span class="gizle">Bölüm</span>'
+                        '<span>Görev</span><span class="gizle">Mevcut / norm</span>'
+                        f'<span class="eksik">Eksik</span></div>{satirlar}</div>', unsafe_allow_html=True)
+            if fazla:
+                ust = norm[norm["ihtiyac"] < 0]
+                st.caption("Normun üstünde: " + ", ".join(
+                    f"{_baslik(r.gorev)} ({_baslik(r.bolum)}) +{int(-r.ihtiyac)}" for r in ust.itertuples()))
+
+        with st.expander("Görev bazında tam norm tablosu"):
+            g = norm.rename(columns={"bolum": "Bölüm", "vardiya": "Vardiya", "gorev": "Görev",
+                                     "norm": "Norm", "mevcut": "Mevcut", "ihtiyac": "İhtiyaç"})
+            st.dataframe(g, hide_index=True, width="stretch",
+                         column_config={"İhtiyaç": st.column_config.NumberColumn(
+                             help="Eksi değer: normun üstünde personel")})
 
     if kadro_v is not None and not kadro_v[0].empty:
         kadro = kadro_v[0].copy()
         bugun = pd.Timestamp.today().normalize()
         kadro["Kıdem (yıl)"] = ((bugun - kadro["giris"]).dt.days / 365.25).round(1)
-        st.subheader(f"Personel listesi · {len(kadro)} kişi")
-        bolumler = ["Tümü"] + sorted(kadro["bolum"].dropna().unique())
-        sec = st.selectbox("Bölüm", bolumler, key="ik_kadro_bolum")
-        if sec != "Tümü":
-            kadro = kadro[kadro["bolum"] == sec]
-        c1, c2 = st.columns([1.6, 1])
-        c1.dataframe(kadro.rename(columns={"bolum": "Bölüm", "ad": "Ad Soyad",
-                                           "pozisyon": "Pozisyon", "giris": "İşe giriş"}),
-                     hide_index=True, width="stretch",
-                     column_config={"İşe giriş": st.column_config.DateColumn(format="DD.MM.YYYY")})
         kd = kadro["Kıdem (yıl)"]
-        bant = pd.cut(kd, [-0.01, 1, 2, 3, 5, 100],
-                      labels=["< 1 yıl", "1–2 yıl", "2–3 yıl", "3–5 yıl", "5+ yıl"])
-        bd = bant.value_counts(sort=False).rename_axis("Kıdem").reset_index(name="Kişi")
-        c2.markdown(f"**Kıdem dağılımı** · ortalama {sayi(kd.mean(), 1)} yıl"
-                    + (f" · {kd.isna().sum()} kişide giriş tarihi yok" if kd.isna().any() else ""))
-        c2.altair_chart(
-            alt.Chart(bd).mark_bar(color=TEK_RENK, cornerRadiusEnd=3).encode(
-                y=alt.Y("Kıdem:N", sort=list(bd["Kıdem"]), title=None),
-                x=alt.X("Kişi:Q", axis=EKSEN), tooltip=["Kıdem", "Kişi"])
-            .properties(height=220), width="stretch")
+        with st.expander(f"Personel listesi · {len(kadro)} kişi · ortalama kıdem {sayi(kd.mean(), 1)} yıl"):
+            bolumler = sorted(kadro["bolum"].dropna().unique())
+            sec = st.pills("Bölüm", ["Tümü"] + bolumler, default="Tümü", key="ik_kadro_bolum") or "Tümü"
+            if sec != "Tümü":
+                kadro = kadro[kadro["bolum"] == sec]
+                kd = kadro["Kıdem (yıl)"]
+            c1, c2 = st.columns([1.6, 1])
+            c1.dataframe(kadro.rename(columns={"bolum": "Bölüm", "ad": "Ad Soyad",
+                                               "pozisyon": "Pozisyon", "giris": "İşe giriş"}),
+                         hide_index=True, width="stretch",
+                         column_config={"İşe giriş": st.column_config.DateColumn(format="DD.MM.YYYY")})
+            bant = pd.cut(kd, [-0.01, 1, 2, 3, 5, 100],
+                          labels=["< 1 yıl", "1–2 yıl", "2–3 yıl", "3–5 yıl", "5+ yıl"])
+            bd = bant.value_counts(sort=False).rename_axis("Kıdem").reset_index(name="Kişi")
+            c2.markdown("**Kıdem dağılımı**" + (f" · {kd.isna().sum()} kişide giriş tarihi yok"
+                                                if kd.isna().any() else ""))
+            c2.altair_chart(
+                alt.Chart(bd).mark_bar(color=TEK_RENK, cornerRadiusEnd=3).encode(
+                    y=alt.Y("Kıdem:N", sort=list(bd["Kıdem"]), title=None),
+                    x=alt.X("Kişi:Q", axis=EKSEN), tooltip=["Kıdem", "Kişi"])
+                .properties(height=220), width="stretch")
 
 
 # ---------------------------------------------------------------- Yıllık izin
