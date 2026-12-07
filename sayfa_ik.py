@@ -15,7 +15,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from ortak import (masaustu_tablo, PALET, SONUK, TEK_RENK, ay_etiketi, kaynak_notu, rapor_verisi,
+from ortak import (masaustu_tablo, PALET, SONUK, TEK_RENK, YAZI, ay_etiketi, kaynak_notu, rapor_verisi,
                    sayi)
 from raporlar import (PUANTAJ_BASLANGIC, PUANTAJ_KOD_ADI, izin_turleri,
                       puantaj_ardisik_d, puantaj_birim_ozeti)
@@ -156,9 +156,27 @@ with sekme[1]:
 
 
 # ---------------------------------------------------------------- Puantaj
-DURUM_RENK = {"Çalıştı": TEK_RENK, "Devamsızlık": PALET[1], "Raporlu": PALET[4],
-              "Yıllık izin": PALET[2], "Ücretsiz izin": PALET[3], "Ücretli izin": PALET[5],
-              "Görev": SONUK}
+# Gelmeme kategorileri: tam gün kodu 8 saat, saatlik izin kendi saatiyle sayılır
+KATEGORI = {"D": "İzinsiz (D)", "ÜZİ": "Ücretsiz izin", "ÜZİ s": "Ücretsiz izin",
+            "Üİ": "Ücretli izin", "Üİ s": "Ücretli izin", "Yİ": "Yıllık izin", "R": "Raporlu",
+            "G": "Görev"}
+KAT_RENK = {"İzinsiz (D)": PALET[1], "Raporlu": PALET[4], "Ücretsiz izin": PALET[3],
+            "Ücretli izin": PALET[5], "Yıllık izin": PALET[2], "Görev": SONUK}
+
+
+def _saat_gun(saat):
+    """'40 saat (5 gün)' / '2 saat'."""
+    gun = saat / GUN_SAAT
+    return f"{sayi(saat, 1 if saat % 1 else 0)} saat" + (
+        f" ({sayi(gun, 1 if gun % 1 else 0)} gün)" if saat >= GUN_SAAT else "")
+
+
+def gelmeme_kayitlari(gunler):
+    """Gün satırlarından gelmeme kayıtları: kategori ve saat (tam gün = 8 sa)."""
+    g = gunler[gunler["kod"].isin(list(KATEGORI))].copy()
+    g["kategori"] = g["kod"].map(KATEGORI)
+    g["saat"] = g["izin_saat"].where(g["kod"].isin(["ÜZİ s", "Üİ s"]), GUN_SAAT).astype(float)
+    return g
 
 
 def puantaj_sekmesi(pv):
@@ -169,137 +187,161 @@ def puantaj_sekmesi(pv):
         return
     t, ad_, degisme, mod = pv
     kaynak_notu(ad_, degisme, mod)
-    gunler = t[t["tip"] == "gun"]
-    if gunler.empty:
+    if (t["tip"] == "gun").sum() == 0:
         st.info("Puantajda henüz gün girişi yok.")
         return
     bugun = pd.Timestamp.today().normalize()
-    aylar = sorted(gunler["ay"].unique())
-    ay = (st.selectbox("Ay", aylar, index=len(aylar) - 1, format_func=ay_etiketi, key="ik_puantaj_ay")
-          if len(aylar) > 1 else aylar[0])
-    ay = pd.Timestamp(ay)
+    aylar = sorted(t.loc[t["tip"] == "gun", "ay"].unique())
+    c_ay, c_birim = st.columns([1, 3])
+    ay = pd.Timestamp(c_ay.selectbox("Ay", aylar, index=len(aylar) - 1, format_func=ay_etiketi,
+                                     key="ik_puantaj_ay"))
+    a = t[t["ay"] == ay]
+    birimler = sorted(a.loc[a["tip"] == "kisi", "birim"].dropna().unique())
+    with c_birim:
+        birim = st.pills("Birim", ["Tümü"] + birimler, default="Tümü", key="ik_puantaj_birim") or "Tümü"
+    if birim != "Tümü":
+        a = a[a["birim"] == birim]
+    kisi, gunler = a[a["tip"] == "kisi"], a[a["tip"] == "gun"]
+    gel = gelmeme_kayitlari(gunler)
+    calisma = gunler["calisma"].sum() + kisi["calisma"].sum()
+    mesai = (gunler["calisma"] - GUN_SAAT).clip(lower=0).sum()
+
+    # Girişi geride kalan birim / kısmi çalışma eksikliği: tek satır uyarı
     oz = puantaj_birim_ozeti(t, ay, bugun)
-    top = oz[oz["birim"] == "Toplam"].iloc[0]
-    birimler = oz[oz["birim"] != "Toplam"]
+    oz = oz[(oz["birim"] != "Toplam") & (oz["eksik_gun"] > 0)]
+    if birim != "Tümü":
+        oz = oz[oz["birim"] == birim]
+    if not oz.empty:
+        st.warning("Girişi geride: " + ", ".join(
+            f"**{r.birim}** son {r.son_giris:%d.%m} ({int(r.eksik_gun)} iş günü)" for r in oz.itertuples()))
+
+    # --- Ay özeti: saat bazlı kartlar
+    st.subheader(f"{ay_etiketi(ay)} özeti" + ("" if birim == "Tümü" else f" · {birim}"))
+    def kart(sutun, ad, kategoriler, yardim=None):
+        g = gel[gel["kategori"].isin(kategoriler)]
+        saat = g["saat"].sum()
+        gun = saat / GUN_SAAT
+        ek = f"{sayi(gun, 1 if gun % 1 else 0)} gün · {g['ad'].nunique()} kişi" if saat else "yok"
+        sutun.metric(f"{ad} · {ek}", f"{sayi(saat, 1 if saat % 1 else 0)} saat", help=yardim)
 
     k = st.columns(5)
-    k[0].metric("Kişi", sayi(top["kisi"]))
-    k[1].metric("Fiilî çalışma", f"{sayi(top['calisma'])} saat",
-                help="Gün hücrelerindeki saatler + kısmi izinli günlerdeki çalışma sütunu")
-    k[2].metric("Devamsızlık (D)", f"%{sayi(top['d_oran'] * 100, 1)}" if pd.notna(top["d_oran"]) else "–",
-                help=f"{sayi(top['D'])} kişi-gün D ÷ {sayi(top['kayit_gun'])} girilmiş kişi-gün "
-                     "(hafta/resmî tatil hariç)")
-    k[3].metric("İşe gelmeme", f"%{sayi(top['gelmeme_oran'] * 100, 1)}"
-                if pd.notna(top["gelmeme_oran"]) else "–",
-                help="D + Raporlu + Yıllık + Ücretsiz + Ücretli izin (tam gün) ÷ girilmiş kişi-gün")
-    k[4].metric("Fazla mesai", f"{sayi(top['mesai'], 1)} saat",
-                help="Bir günde 8 saatin üstünde girilen saatler")
+    k[0].metric(f"Çalışılan · {len(kisi)} kişi", f"{sayi(calisma)} saat", help="Fiilî çalışma saati")
+    kart(k[1], "İzinsiz", ["İzinsiz (D)"], "D kodu: izinsiz devamsızlık (gün = 8 saat)")
+    kart(k[2], "İzinli", ["Ücretsiz izin", "Ücretli izin", "Yıllık izin"],
+         "Yıllık + ücretli + ücretsiz izin, saatlik izinler dahil")
+    kart(k[3], "Raporlu", ["Raporlu"])
+    k[4].metric("Fazla mesai", f"{sayi(mesai, 1 if mesai % 1 else 0)} saat", help="Bir günde 8 saatin üstü")
 
-    eksik = birimler[birimler["eksik_gun"] > 0]
-    if not eksik.empty:
-        st.warning("Girişi geride kalan birim: " + ", ".join(
-            f"**{r.birim}** (son giriş {r.son_giris:%d.%m}, {int(r.eksik_gun)} iş günü eksik)"
-            for r in eksik.itertuples()))
-    kismi = gunler[(gunler["ay"] == ay) & (gunler["izin_saat"] > 0)]
-    kismi_bos = sorted(set(kismi["ad"]) - set(
-        t[(t["ay"] == ay) & (t["tip"] == "kisi") & (t["calisma"] > 0)]["ad"]))
-    if kismi_bos:
-        st.caption("⚠️ Saatlik izinli günü olup 'Kısmi izinli günlerde çalışma (sa)' sütunu boş: "
-                   + ", ".join(kismi_bos) + " (o günlerin çalışma saati toplamda eksik).")
+    if gel.empty:
+        st.success("Bu dönemde izin, rapor ya da devamsızlık girilmemiş.")
+    else:
+        # --- Kategoriler: tıkla → kimler
+        ks = (gel.groupby("kategori").agg(saat=("saat", "sum"), kisi=("ad", "nunique")).reset_index())
+        sira = [c for c in KAT_RENK if c in set(ks["kategori"])]
+        ks["etiket"] = ks.apply(lambda r: f"{_saat_gun(r.saat)} · {r.kisi} kişi", axis=1)
+        sec = alt.selection_point(fields=["kategori"], name="kat", on="click")
+        taban = alt.Chart(ks).encode(
+            y=alt.Y("kategori:N", sort=sira, title=None, axis=alt.Axis(labelFontSize=13)),
+            x=alt.X("saat:Q", title="Saat", axis=EKSEN,
+                    scale=alt.Scale(domainMax=float(ks["saat"].max()) * 1.6)))
+        cubuk = taban.mark_bar(cornerRadiusEnd=4, height=26, cursor="pointer").encode(
+            color=alt.Color("kategori:N", legend=None,
+                            scale=alt.Scale(domain=sira, range=[KAT_RENK[c] for c in sira])),
+            opacity=alt.condition(sec, alt.value(1), alt.value(0.35)),
+            tooltip=[alt.Tooltip("kategori:N", title="Durum"), alt.Tooltip("etiket:N", title="Toplam")]
+        ).add_params(sec)
+        yazi = taban.mark_text(align="left", dx=6, fontSize=12, color=YAZI).encode(text="etiket:N")
+        c1, c2 = st.columns([1.1, 1])
+        with c1:
+            st.markdown("**Gelmeme nedenleri** · kişileri görmek için çubuğa tıkla")
+            olay = st.altair_chart((cubuk + yazi).properties(height=46 * len(ks) + 20),
+                                   width="stretch", on_select="rerun", key="ik_puantaj_kat")
+        secili = None
+        try:
+            secim = olay.selection.get("kat") or []
+            secili = secim[0].get("kategori") if secim else None
+        except AttributeError:
+            pass
+        secili = secili or sira[0]
+        with c2:
+            st.markdown(f"**{secili}** · kimler")
+            ks_ = gel[gel["kategori"] == secili]
+            liste = (ks_.groupby(["ad", "birim"])
+                     .agg(saat=("saat", "sum"), gunler=("gun", lambda g: ", ".join(sorted({f"{x:%d.%m}" for x in g}))))
+                     .reset_index().sort_values("saat", ascending=False))
+            liste["Toplam"] = liste["saat"].map(_saat_gun)
+            st.dataframe(liste.rename(columns={"ad": "Ad Soyad", "birim": "Birim", "gunler": "Günler"})
+                         [["Ad Soyad", "Birim", "Toplam", "Günler"]],
+                         hide_index=True, width="stretch", height=min(38 + 35 * len(liste), 330))
 
-    st.subheader("Birim özeti")
-    tablo = birimler.assign(
-        **{"Son giriş": birimler["son_giris"].dt.strftime("%d.%m"),
-           "D %": birimler["d_oran"] * 100, "Gelmeme %": birimler["gelmeme_oran"] * 100})
-    tablo = tablo.rename(columns={"birim": "Birim", "kisi": "Kişi", "calisma": "Çalışma (sa)",
-                                  "kisi_gun_saat": "Saat / çalışılan gün", "mesai": "Fazla mesai (sa)",
-                                  "izin_saat": "Saatlik izin (sa)", "kayit_gun": "Girilen kişi-gün"})
-    st.dataframe(tablo[["Birim", "Kişi", "Son giriş", "Girilen kişi-gün", "Çalışma (sa)",
-                        "Saat / çalışılan gün", "D", "R", "Yİ", "ÜZİ", "Üİ", "G", "Saatlik izin (sa)",
-                        "Fazla mesai (sa)", "D %", "Gelmeme %"]],
-                 hide_index=True, width="stretch", column_config={
-                     "Saat / çalışılan gün": st.column_config.NumberColumn(format="%.1f"),
-                     "D %": st.column_config.NumberColumn(format="%.1f"),
-                     "Gelmeme %": st.column_config.NumberColumn(format="%.1f")})
-    st.caption("Kodlar: " + " · ".join(f"{k_} {v}" for k_, v in PUANTAJ_KOD_ADI.items())
-               + ". Saatlik izin (ÜZİ/Üİ 1s–8s) saat olarak toplanır, güne çevrilmez.")
-
-    c1, c2 = st.columns([1.5, 1])
-    with c1:
-        st.subheader("Günlük durum (kişi)")
-        g = gunler[(gunler["ay"] == ay) & ~gunler["kod"].fillna("").isin(["HT", "RT"])]
-        g = g.assign(durum=g["kod"].map(lambda k_: "Çalıştı" if pd.isna(k_) or k_ in ("ÜZİ s", "Üİ s")
-                                        else PUANTAJ_KOD_ADI.get(k_, k_)))
-        gd = g.groupby(["gun", "durum"]).size().reset_index(name="kişi")
-        sira = [d for d in DURUM_RENK if d in set(gd["durum"])]
-        st.altair_chart(
-            alt.Chart(gd).mark_bar().encode(
-                x=alt.X("gun:O", title=None, timeUnit="date", axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("kişi:Q", title="Kişi", axis=EKSEN, stack=True),
-                color=alt.Color("durum:N", title=None, sort=sira, legend=alt.Legend(orient="top"),
-                                scale=alt.Scale(domain=sira, range=[DURUM_RENK[d] for d in sira])),
-                order=alt.Order("durum_sira:Q"),
-                tooltip=[alt.Tooltip("gun:T", title="Gün", format="%d.%m"), "durum:N", "kişi:Q"])
-            .transform_calculate(durum_sira=f"indexof({sira!r}, datum.durum)")
-            .properties(height=280), width="stretch")
-    with c2:
-        st.subheader("Devamsızlık (D) takibi")
+        # 25/II-g: yalnız ilgili kişi varsa tek satır
         ard = puantaj_ardisik_d(t, ay)
-        if ard.empty:
-            st.caption("Bu ay D (devamsızlık) girilmemiş.")
-        else:
-            st.dataframe(ard.assign(son_d=ard["son_d"].dt.strftime("%d.%m"),
-                                    devam_ediyor=ard["devam_ediyor"].map({True: "Evet", False: ""}))
-                         .rename(columns={"ad": "Ad Soyad", "birim": "Birim", "d_gun": "D gün",
-                                          "ardisik": "En uzun seri", "son_d": "Son D",
-                                          "devam_ediyor": "Son girişte D"}),
-                         hide_index=True, width="stretch")
-            st.caption("Ardı ardına 2 iş günü ya da ayda 3 iş günü izinsiz devamsızlık İş Kanunu 25/II-g "
-                       "kapsamına girebilir: o gün tutanak tutulmalı.")
+        if birim != "Tümü":
+            ard = ard[ard["birim"] == birim]
+        kritik = ard[(ard["ardisik"] >= 2) | (ard["d_gun"] >= 3)]
+        if not kritik.empty:
+            st.error("Tutanak kontrolü (ardı ardına 2 / ayda 3 gün izinsiz): " + ", ".join(
+                f"**{r.ad}** {int(r.d_gun)} gün" + (f" ({int(r.ardisik)} gün üst üste)" if r.ardisik >= 2 else "")
+                for r in kritik.itertuples()))
+
+        # --- Gün gün gelmeyenler (saat)
+        st.markdown("**Gün gün gelmeme (saat)**")
+        gd = gel.groupby(["gun", "kategori"])["saat"].sum().reset_index()
+        gd["kisi"] = gel.groupby(["gun", "kategori"])["ad"].apply(lambda s: ", ".join(sorted(set(s)))).values
+        st.altair_chart(
+            alt.Chart(gd).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+                x=alt.X("yearmonthdate(gun):O", title=None,
+                        axis=alt.Axis(labelAngle=0, format="%d.%m")),
+                y=alt.Y("saat:Q", title="Saat", axis=EKSEN, stack=True),
+                color=alt.Color("kategori:N", title=None, sort=sira, legend=alt.Legend(orient="top"),
+                                scale=alt.Scale(domain=sira, range=[KAT_RENK[c] for c in sira])),
+                tooltip=[alt.Tooltip("gun:T", title="Gün", format="%d.%m"),
+                         alt.Tooltip("kategori:N", title="Durum"), alt.Tooltip("saat:Q", title="Saat"),
+                         alt.Tooltip("kisi:N", title="Kimler")])
+            .properties(height=230), width="stretch")
 
     # Pres verimliliği: pres operasyonunun fiilî adam-saati ile pres testere çıkışı (aynı günler)
     pres_v = rapor_verisi("pres_rapor_gunluk")
-    pg = gunler[(gunler["ay"] == ay) & (gunler["birim"] == "Pres Üretim")]
+    pg = gunler[gunler["birim"] == "Pres Üretim"]
     if pres_v is not None and not pres_v[0].empty and not pg.empty:
         pr = pres_v[0]
         kg = pr[pr["tarih"].between(ay, ay + pd.offsets.MonthEnd(0))].groupby("tarih")["testere"].sum()
         sa = pg.groupby("gun")["calisma"].sum()
         ortak_g = sorted(set(kg.index[kg > 0]) & set(sa.index[sa > 0]))
         if ortak_g:
-            st.subheader("Pres verimliliği · kg / adam-saat")
-            v = pd.DataFrame({"Gün": ortak_g, "Testere kg": kg[ortak_g].values,
-                              "Pres adam-saat": sa[ortak_g].values})
-            v["kg / adam-saat"] = v["Testere kg"] / v["Pres adam-saat"]
-            m = st.columns(3)
-            m[0].metric("Dönem kg / adam-saat", sayi(v["Testere kg"].sum() / v["Pres adam-saat"].sum(), 1))
-            m[1].metric("Testere", f"{sayi(v['Testere kg'].sum() / 1000, 1)} ton")
-            m[2].metric("Pres Üretim adam-saat", sayi(v["Pres adam-saat"].sum()))
-            st.dataframe(v.assign(Gün=v["Gün"].dt.strftime("%d.%m")), hide_index=True, width="stretch",
-                         column_config={"kg / adam-saat": st.column_config.NumberColumn(format="%.1f")})
-            st.caption("Puantajda 'Pres Üretim' biriminin o günkü fiilî saatleri; 6\" + 8\" pres testere "
-                       "toplamı. Yalnız iki kaynağın da girildiği günler.")
+            v = pd.DataFrame({"gun": ortak_g, "kg": kg[ortak_g].values, "saat": sa[ortak_g].values})
+            v["verim"] = v["kg"] / v["saat"]
+            st.markdown(f"**Pres verimliliği** · dönem {sayi(v['kg'].sum() / v['saat'].sum(), 1)} kg / adam-saat "
+                        f"({sayi(v['kg'].sum() / 1000, 1)} ton ÷ {sayi(v['saat'].sum())} adam-saat)")
+            st.altair_chart(
+                alt.Chart(v).mark_line(point=True, color=TEK_RENK).encode(
+                    x=alt.X("yearmonthdate(gun):O", title=None, axis=alt.Axis(labelAngle=0, format="%d.%m")),
+                    y=alt.Y("verim:Q", title="kg / adam-saat", axis=EKSEN),
+                    tooltip=[alt.Tooltip("gun:T", title="Gün", format="%d.%m"),
+                             alt.Tooltip("kg:Q", title="Testere kg", format=",.0f"),
+                             alt.Tooltip("saat:Q", title="Pres adam-saat"),
+                             alt.Tooltip("verim:Q", title="kg/adam-saat", format=".1f")])
+                .properties(height=200), width="stretch")
 
-    st.subheader(f"{ay_etiketi(ay)} · kişi × gün")
-    a = t[t["ay"] == ay]
-    kisi = a[a["tip"] == "kisi"].set_index("ad")
-    pv_ = (a[a["tip"] == "gun"].assign(g=lambda x: x["gun"].dt.day)
-           .pivot_table(index="ad", columns="g", values="deger", aggfunc="first"))
-    pv_ = pv_.reindex(columns=range(1, (ay + pd.offsets.MonthEnd(0)).day + 1))
-    pv_.columns = [str(c) for c in pv_.columns]
-    sec = st.selectbox("Birim", ["Tümü"] + sorted(kisi["birim"].dropna().unique()), key="ik_puantaj_birim")
-    kt = kisi[["birim"]].join(pv_, how="left")
-    kt.insert(1, "Çalışma (sa)", a[a["tip"] == "gun"].groupby("ad")["calisma"].sum()
-              .add(kisi["calisma"], fill_value=0))
-    kt["Açıklama"] = kisi["aciklama"]
-    if sec != "Tümü":
-        kt = kt[kt["birim"] == sec]
-    gun_sut = [c for c in kt.columns if c.isdigit()]
-    kt[gun_sut] = kt[gun_sut].astype(object).where(kt[gun_sut].notna(), "")
-    kt = kt.reset_index().rename(columns={"ad": "Ad Soyad", "birim": "Birim"})
-    with masaustu_tablo("puantaj"):
-        st.dataframe(kt, hide_index=True, width="stretch")
-    st.download_button("⬇️ CSV indir", kt.to_csv(sep=";", index=False).encode("utf-8-sig"),
-                       file_name=f"puantaj_{ay:%Y_%m}.csv", mime="text/csv", key="ik_puantaj_csv")
+    # Ayrıntılar: kişi × gün tablosu ve birim tablosu kapalı kutuda
+    with st.expander(f"Ayrıntı · {ay_etiketi(ay)} kişi × gün tablosu"):
+        kisi_i = kisi.set_index("ad")
+        pv_ = (gunler.assign(g=gunler["gun"].dt.day)
+               .pivot_table(index="ad", columns="g", values="deger", aggfunc="first"))
+        pv_ = pv_.reindex(columns=range(1, (ay + pd.offsets.MonthEnd(0)).day + 1))
+        pv_.columns = [str(c) for c in pv_.columns]
+        kt = kisi_i[["birim"]].join(pv_, how="left")
+        kt.insert(1, "Çalışma (sa)", gunler.groupby("ad")["calisma"].sum().add(kisi_i["calisma"], fill_value=0))
+        kt["Açıklama"] = kisi_i["aciklama"]
+        gun_sut = [c for c in kt.columns if c.isdigit()]
+        kt[gun_sut] = kt[gun_sut].astype(object).where(kt[gun_sut].notna(), "")
+        kt = kt.reset_index().rename(columns={"ad": "Ad Soyad", "birim": "Birim"})
+        with masaustu_tablo("puantaj"):
+            st.dataframe(kt, hide_index=True, width="stretch")
+        st.caption("Kodlar: " + " · ".join(f"{k_} {v}" for k_, v in PUANTAJ_KOD_ADI.items())
+                   + ". Saatlik izin (ÜZİ/Üİ 1s–8s) saat olarak sayılır.")
+        st.download_button("⬇️ CSV indir", kt.to_csv(sep=";", index=False).encode("utf-8-sig"),
+                           file_name=f"puantaj_{ay:%Y_%m}.csv", mime="text/csv", key="ik_puantaj_csv")
 
 
 with sekme[2]:
