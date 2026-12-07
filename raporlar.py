@@ -37,7 +37,7 @@ RAPORLAR = {}
 # Ekranda olan ve buluta gönderilen raporlar (yeni başlık eklenince buraya)
 AKTIF_RAPORLAR = ["pres_rapor_ozet", "pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik",
                   "tozboya_detay", "tozboya_hurda_boya", "tozboya_kimyasal",
-                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama", "yeni_kalip"]
+                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip"]
 
 
 def rapor(anahtar, kelimeler, haric=()):
@@ -743,9 +743,13 @@ def bakim(yol):
 
 
 # ---------------------------------------------------------------------
-# İK: GÜNCEL NORM KADRO, YILLIK İZİN MEVCUT, PROFİL YOKLAMA
+# İK: GÜNCEL NORM KADRO, YILLIK İZİN MEVCUT, PROFİL YOKLAMA, PUANTAJ KONTROL
 # (kişisel veri: doğum tarihi alınmaz; bulut panosu şifre arkasında)
 # ---------------------------------------------------------------------
+# Kasım 2026'ya kadar PROFİL YOKLAMA (devamsızlık saati), Aralık 2026'dan
+# itibaren PROFİL İMALAT PUANTAJ KONTROL (fiilî çalışma saati + izin kodları).
+# İki kaynak farklı şeyi ölçer: aynı ay iki yerden okunmaz, karıştırılmaz.
+PUANTAJ_BASLANGIC = pd.Timestamp(2026, 12, 1)
 def _sayfa(yol, *kelimeler, haric=()):
     """Adında kelimelerin hepsi geçen ilk sayfa (yoksa None)."""
     for ad in pd.ExcelFile(yol).sheet_names:
@@ -875,6 +879,8 @@ def ik_yoklama(yol):
         if not yil or not ay:
             continue
         donem = pd.Timestamp(int(yil[0]), ay, 1)
+        if donem >= PUANTAJ_BASLANGIC:   # bu aydan sonrası Puantaj Kontrol'de
+            continue
         d = pd.read_excel(yol, sheet_name=sayfa, header=None)
         bas = next((i for i in range(min(len(d), 10))
                     if any(isinstance(v, str) and "ad soyad" in _sade(v) for v in d.iloc[i])), None)
@@ -910,3 +916,171 @@ def ik_yoklama(yol):
     for c in ("ad", "tip", "aciklama"):
         t[c] = t[c].astype("string")
     return t.sort_values(["ay", "tip", "ad"]).reset_index(drop=True)
+
+
+# Puantaj gün hücresi kodları (Excel'in üstündeki açıklama satırlarından):
+# sayı = o gün fiilî çalışma saati; tam gün kodları gün, saatlik izin
+# kodları ("ÜZİ 3s", "Üİ 1s") saat olarak sayılır. Boş = giriş yapılmadı.
+PUANTAJ_KODLARI = {"yi": "Yİ", "uzi": "ÜZİ", "ui": "Üİ", "g": "G", "r": "R", "d": "D",
+                   "ht": "HT", "rt": "RT"}
+PUANTAJ_KOD_ADI = {"Yİ": "Yıllık izin", "ÜZİ": "Ücretsiz izin", "Üİ": "Ücretli izin",
+                   "G": "Görev", "R": "Raporlu", "D": "Devamsızlık", "HT": "Hafta tatili",
+                   "RT": "Resmî tatil"}
+_SAATLIK = re.compile(r"^(uzi|ui)\s*(\d+(?:[.,]\d+)?)\s*s(a|aat)?$")
+
+
+def puantaj_hucre(v):
+    """(kod, çalışma saati, izin saati). kod: 'Yİ'.. / 'ÜZİ s' / 'Üİ s' / None (sayı)."""
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return None
+    if isinstance(v, (int, float)):
+        return None, float(v), 0.0
+    s = _sade(re.sub(r"\s+", " ", str(v)))
+    if not s:
+        return None
+    sayi_ = pd.to_numeric(s.replace(",", "."), errors="coerce")
+    if pd.notna(sayi_):
+        return None, float(sayi_), 0.0
+    m = _SAATLIK.match(s)
+    if m:
+        return ("ÜZİ s" if m.group(1) == "uzi" else "Üİ s"), 0.0, float(m.group(2).replace(",", "."))
+    return PUANTAJ_KODLARI.get(s.replace(" ", ""), str(v).strip()), 0.0, 0.0
+
+
+@rapor("ik_puantaj", ("puantaj",))
+def ik_puantaj(yol):
+    """PROFİL İMALAT PUANTAJ KONTROL: ay sayfalarında ("Aralık 2026") kişi × gün.
+    tip='kisi': ayın kadrosu, birim, kısmi izinli günlerdeki çalışma (sa), açıklama.
+    tip='gun' : girilmiş her hücre; calisma = fiilî saat, kod = izin/durum kodu,
+                izin_saat = saatlik izin. Boş hücre satır üretmez."""
+    satirlar = []
+    for sayfa in pd.ExcelFile(yol).sheet_names:
+        yil = re.findall(r"20\d\d", sayfa)
+        ay = _ay_no(re.sub(r"20\d\d", "", sayfa).strip())
+        if not yil or not ay:
+            continue
+        donem = pd.Timestamp(int(yil[0]), ay, 1)
+        d = pd.read_excel(yol, sheet_name=sayfa, header=None)
+        bas = next((i for i in range(min(len(d), 15))   # üstteki açıklama satırları atlanır
+                    if any(isinstance(v, str) and _sade(v) in ("ad soyad", "adi soyadi")
+                           for v in d.iloc[i])), None)
+        if bas is None:
+            continue
+        b = d.iloc[bas]
+
+        def sutun(*kel):
+            return next((j for j, v in b.items() if isinstance(v, str)
+                         and all(k in _sade(v) for k in kel)), None)
+        ad_j, birim_j, sicil_j = sutun("ad soyad"), sutun("birim"), sutun("sicil")
+        kismi_j, acik_j = sutun("kismi"), sutun("aciklama")
+        gunler = {}
+        for j, v in b.items():
+            if j <= ad_j:
+                continue
+            if isinstance(v, pd.Timestamp):
+                gunler[j] = v.day
+            elif isinstance(v, (int, float)) and not pd.isna(v) and 1 <= v <= 31:
+                gunler[j] = int(v)
+            elif isinstance(v, str) and re.match(r"^\s*\d{1,2}\b", v) and "sa" not in _sade(v):
+                gunler[j] = int(re.match(r"^\s*(\d{1,2})", v).group(1))
+        for k in range(bas + 1, len(d)):
+            isim = _metin(d.iat[k, ad_j])
+            if not isim or (birim_j is not None and isinstance(d.iat[k, ad_j], (int, float))):
+                continue
+            if _sade(isim).startswith(("gun giris", "toplam")):
+                break
+            sicil = pd.to_numeric(d.iat[k, sicil_j], errors="coerce") if sicil_j is not None else None
+            ortak_ = {"ay": donem, "ad": isim, "sicil": sicil,
+                      "birim": _metin(d.iat[k, birim_j]) if birim_j is not None else None}
+            kismi = pd.to_numeric(d.iat[k, kismi_j], errors="coerce") if kismi_j is not None else None
+            satirlar.append({**ortak_, "tip": "kisi", "gun": pd.NaT, "kod": None, "deger": None,
+                             "calisma": float(kismi) if pd.notna(kismi) else 0.0, "izin_saat": 0.0,
+                             "aciklama": _metin(d.iat[k, acik_j]) if acik_j is not None else None})
+            for j, g in gunler.items():
+                h = puantaj_hucre(d.iat[k, j])
+                if h is None:
+                    continue
+                try:
+                    tarih = pd.Timestamp(donem.year, donem.month, g)
+                except ValueError:
+                    continue
+                kod, calisma, izin_s = h
+                ham = d.iat[k, j]
+                deger = (f"{ham:g}".replace(".", ",") if isinstance(ham, (int, float))
+                         else re.sub(r"\s+", " ", str(ham)).strip())
+                satirlar.append({**ortak_, "tip": "gun", "gun": tarih, "kod": kod, "deger": deger,
+                                 "calisma": calisma, "izin_saat": izin_s, "aciklama": None})
+    t = pd.DataFrame(satirlar, columns=["ay", "ad", "sicil", "birim", "tip", "gun", "kod", "deger",
+                                        "calisma", "izin_saat", "aciklama"])
+    t["sicil"] = pd.to_numeric(t["sicil"], errors="coerce").astype("Int64")
+    for c in ("ad", "birim", "tip", "kod", "deger", "aciklama"):
+        t[c] = t[c].astype("string")
+    return t.sort_values(["ay", "tip", "birim", "ad", "gun"]).reset_index(drop=True)
+
+
+GELMEME_KODLARI = ("D", "R", "Yİ", "ÜZİ", "Üİ")   # tam gün işe gelinmeyen kodlar
+TATIL_KODLARI = ("HT", "RT")
+
+
+def _is_gunleri(bas, bit):
+    """bas..bit arası Pazar hariç günler (bas > bit ise boş)."""
+    if pd.isna(bas) or bas > bit:
+        return []
+    return [g for g in pd.date_range(bas, bit) if g.dayofweek != 6]
+
+
+def puantaj_birim_ozeti(t, ay, bugun):
+    """Puantajın bir ayı için birim bazında özet (son satır 'Toplam').
+    kayit_gun: tatil (HT/RT) dışında girilmiş kişi-gün; d_oran = D ÷ kayit_gun;
+    gelmeme_oran = (D+R+Yİ+ÜZİ+Üİ) ÷ kayit_gun; mesai = günlük 8 saatin üstü;
+    eksik_gun: birimin son girişinden düne kadar girilmemiş iş günü (Pazar hariç)."""
+    a = t[t["ay"] == ay]
+    kisi, gun = a[a["tip"] == "kisi"], a[a["tip"] == "gun"]
+    dun = min(bugun - pd.Timedelta(days=1), ay + pd.offsets.MonthEnd(0))
+    satirlar = []
+    for birim, k in kisi.groupby("birim", sort=True):
+        g = gun[gun["birim"] == birim]
+        kod = g["kod"].fillna("")
+        son = g["gun"].max() if not g.empty else pd.NaT
+        kayit = int((~kod.isin(TATIL_KODLARI)).sum())
+        satir = {"birim": birim, "kisi": len(k), "son_giris": son,
+                 "eksik_gun": len(_is_gunleri((son if pd.notna(son) else ay - pd.Timedelta(days=1))
+                                              + pd.Timedelta(days=1), dun)),
+                 "calisma": g["calisma"].sum() + k["calisma"].sum(),
+                 "mesai": (g["calisma"] - 8).clip(lower=0).sum(),
+                 "kayit_gun": kayit, "izin_saat": g["izin_saat"].sum()}
+        for c in GELMEME_KODLARI + ("G",):
+            satir[c] = int((kod == c).sum())
+        satirlar.append(satir)
+    o = pd.DataFrame(satirlar)
+    if o.empty:
+        return o
+    top = o.drop(columns=["birim", "son_giris"]).sum()
+    top["eksik_gun"] = o["eksik_gun"].max()
+    o = pd.concat([o, pd.DataFrame([{**top, "birim": "Toplam", "son_giris": o["son_giris"].max()}])],
+                  ignore_index=True)
+    k = o["kayit_gun"].where(o["kayit_gun"] > 0)
+    o["d_oran"] = o["D"] / k
+    o["gelmeme_oran"] = o[list(GELMEME_KODLARI)].sum(axis=1) / k
+    o["kisi_gun_saat"] = o["calisma"] / (o["kayit_gun"] - o[list(GELMEME_KODLARI)].sum(axis=1)).where(
+        lambda x: x > 0)
+    return o
+
+
+def puantaj_ardisik_d(t, ay):
+    """Kişi bazında devamsızlık (D): toplam gün, en uzun ardışık seri, son D günü.
+    Seride tatil (HT/RT) ve girilmemiş günler atlanır."""
+    g = t[(t["ay"] == ay) & (t["tip"] == "gun") & ~t["kod"].fillna("").isin(TATIL_KODLARI)]
+    satirlar = []
+    for (ad, birim), k in g.sort_values("gun").groupby(["ad", "birim"]):
+        d = (k["kod"].fillna("") == "D").tolist()
+        if not any(d):
+            continue
+        en, seri = 0, 0
+        for x in d:
+            seri = seri + 1 if x else 0
+            en = max(en, seri)
+        satirlar.append({"ad": ad, "birim": birim, "d_gun": sum(d), "ardisik": en,
+                         "son_d": k.loc[k["kod"] == "D", "gun"].max(), "devam_ediyor": d[-1]})
+    return (pd.DataFrame(satirlar, columns=["ad", "birim", "d_gun", "ardisik", "son_d", "devam_ediyor"])
+            .sort_values(["ardisik", "d_gun"], ascending=False).reset_index(drop=True))

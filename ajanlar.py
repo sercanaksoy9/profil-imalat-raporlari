@@ -38,7 +38,10 @@ ESIK = {
     "yillik_kg":     {"dikkat": 5, "alarm": 15, "tur": "%", "yon": -1},   # yılbaşından bugüne, geçen yıl aynı dönem
     "devamsizlik":   {"dikkat": 2.0, "alarm": 4.0, "tur": "puan", "yon": +1},
 }
-KADRO_DOLULUK = {"dikkat": 0.90, "alarm": 0.80}   # norm kadro doluluğu bunun altına inerse
+KADRO_DOLULUK = {"dikkat": 0.90, "alarm": 0.80}
+# Puantaj (Aralık 2026+): ay içi D (devamsızlık) oranı = D kişi-gün ÷ girilmiş kişi-gün
+PUANTAJ_D_ORAN = {"dikkat": 0.02, "alarm": 0.04}
+PUANTAJ_EKSIK_GUN = 2         # birimin girişi bu kadar iş günü geride kalırsa "dikkat"   # norm kadro doluluğu bunun altına inerse
 # Mutlak sınırlar
 PRES_FIRE_UST = 0.22          # günlük pres firesi bunu geçerse alarm
 PRES_BAYAT_GUN = 2            # pres bu kadar gün kayıtsızsa uyarı
@@ -676,13 +679,57 @@ def tozboya_ajani(tozboya, detay=None):
     return r
 
 
-def ik_ajani(norm, izin, yoklama, bugun):
-    """Görev: devamsızlık (son gün ve ay içi oran), norm kadro doluluğu ve
-    açık pozisyonlar, yıllık izin bakiyesi (avans izin)."""
+def _ik_puantaj(r, puantaj, bugun, sonuc):
+    """Aralık 2026'dan itibaren devamsızlık kaynağı: PUANTAJ KONTROL."""
+    gun = puantaj[(puantaj["tip"] == "gun") & (puantaj["gun"] <= bugun)]
+    son = gun["gun"].max()
+    ay = son.replace(day=1)
+    oz = raporlar.puantaj_birim_ozeti(puantaj, ay, bugun)
+    top = oz[oz["birim"] == "Toplam"].iloc[0]
+    r.veri_tarihi = _gun(son)
+    r.kpi_ad = "Bu ay devamsızlık (D)"
+    r.kpi_deger = _yuzde(top["d_oran"])
+    r.kpi_not = (f"{_ay(ay)} puantaj · {int(top['D'])} kişi-gün D / {int(top['kayit_gun'])} · "
+                 f"{int(top['kisi'])} kişi")
+    d = top["d_oran"]
+    durum = ("alarm" if d >= PUANTAJ_D_ORAN["alarm"] else "dikkat" if d >= PUANTAJ_D_ORAN["dikkat"]
+             else "normal") if pd.notna(d) else "normal"
+    br = oz[(oz["birim"] != "Toplam") & (oz["D"] > 0)].sort_values("d_oran", ascending=False)
+    r.ekle(durum, f"{_ay(ay)} D oranı {_yuzde(d)} ({int(top['D'])} kişi-gün); işe gelmeme "
+                  f"(D+R+izin) {_yuzde(top['gelmeme_oran'])}"
+                  + (": " + ", ".join(f"{x.birim} {_yuzde(x.d_oran)}" for x in br.itertuples()) if len(br) else "")
+                  + ".")
+    sonuc.append(f"D {_yuzde(d)}")
+    ard = raporlar.puantaj_ardisik_d(puantaj, ay)
+    kritik = ard[(ard["ardisik"] >= 2) | (ard["d_gun"] >= 3)]
+    if len(kritik):
+        r.ekle("alarm", "İş Kanunu 25/II-g sınırı (ardışık 2 / ayda 3 gün D): "
+                        + ", ".join(f"{x.ad} ({x.birim}) {int(x.d_gun)} gün"
+                                    + (f", {int(x.ardisik)} gün üst üste" if x.ardisik >= 2 else "")
+                                    + (", hâlâ D" if x.devam_ediyor else "")
+                                    for x in kritik.itertuples()) + " → tutanak kontrolü.")
+        sonuc.append(f"{len(kritik)} kişi D takibinde")
+    eksik = oz[(oz["birim"] != "Toplam") & (oz["eksik_gun"] >= PUANTAJ_EKSIK_GUN)]
+    if len(eksik):
+        r.ekle("dikkat", "Puantaj girişi geride: " + ", ".join(
+            f"{x.birim} (son {x.son_giris:%d.%m}, {int(x.eksik_gun)} iş günü)" for x in eksik.itertuples()) + ".")
+        sonuc.append(f"{len(eksik)} birim giriş bekliyor")
+    if top["mesai"] > 0:
+        r.ekle("normal", f"{_ay(ay)} fazla mesai {_s(top['mesai'], 1)} saat (günlük 8 saat üstü).")
+
+
+def ik_ajani(norm, izin, yoklama, bugun, puantaj=None):
+    """Görev: devamsızlık (Kasım 2026'ya kadar yoklama, Aralık 2026'dan itibaren
+    puantaj), norm kadro doluluğu ve açık pozisyonlar, yıllık izin bakiyesi."""
     r = AjanRaporu("ik", "İK Sorumlusu", "İK Ofisi", "👥", "sayfa_ik.py",
                    kpi_ad="Bu ay devamsızlık", gorev="Devamsızlık + kadro takibi")
     sonuc = []
-    if yoklama is not None and not yoklama.empty:
+    puantaj_var = (puantaj is not None and not puantaj.empty
+                   and ((puantaj["tip"] == "gun") & (puantaj["gun"] <= bugun)).any())
+    if puantaj_var:
+        _ik_puantaj(r, puantaj, bugun, sonuc)
+    elif yoklama is not None and not yoklama.empty:
+        yoklama = yoklama[yoklama["ay"] < raporlar.PUANTAJ_BASLANGIC]   # eski özet Aralık taşıyabilir
         kisi = yoklama[yoklama["tip"] == "kisi"].groupby("ay").size()
         gun = yoklama[(yoklama["tip"] == "gun") & yoklama["gun"].notna() & (yoklama["gun"] <= bugun)]
         if not gun.empty:
@@ -735,7 +782,7 @@ def ik_ajani(norm, izin, yoklama, bugun):
 
 # Ofisin ihtiyaç duyduğu raporlar (sayfa ve zamanlanmış özet bunları yükler)
 RAPORLAR = ["pres_rapor_gunluk", "fire", "kalip_kayitlari", "uretim_aylik", "enerji",
-            "tozboya_aylik", "tozboya_detay", "ik_norm", "ik_izin", "ik_yoklama", "yeni_kalip"]
+            "tozboya_aylik", "tozboya_detay", "ik_norm", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip"]
 
 
 def ofis(tablolar, bugun=None):
@@ -747,7 +794,8 @@ def ofis(tablolar, bugun=None):
         planlama_ajani(tablolar.get("uretim_aylik"), tablolar.get("pres_rapor_gunluk")),
         enerji_ajani(tablolar.get("enerji")),
         tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
-        ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun),
+        ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun,
+                 tablolar.get("ik_puantaj")),
         teknik_ajani(tablolar.get("kalip_kayitlari"), tablolar.get("yeni_kalip"), bugun),
     ]
 
