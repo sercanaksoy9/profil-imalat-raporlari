@@ -12,7 +12,7 @@
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1796709921,
+   "degisme": 1796711347,
    "kayit": 214
   },
   "uretim_aylik": {
@@ -52,12 +52,12 @@
   },
   "ik_norm": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1796710624,
+   "degisme": 1796710623,
    "kayit": 18
   },
   "ik_kadro": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1796710624,
+   "degisme": 1796710623,
    "kayit": 45
   },
   "ik_izin": {
@@ -81,5 +81,5 @@
    "kayit": 74
   }
  },
- "olusturma": "2026-12-08T09:23:05"
+ "olusturma": "2026-12-08T09:38:05"
 }
