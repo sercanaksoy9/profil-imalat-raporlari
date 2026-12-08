@@ -52,12 +52,12 @@
   },
   "ik_norm": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1794999376,
+   "degisme": 1796710624,
    "kayit": 18
   },
   "ik_kadro": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1794999376,
+   "degisme": 1796710624,
    "kayit": 45
   },
   "ik_izin": {
@@ -81,5 +81,5 @@
    "kayit": 74
   }
  },
- "olusturma": "2026-12-08T09:08:07"
+ "olusturma": "2026-12-08T09:23:05"
 }
