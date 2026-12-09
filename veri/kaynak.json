@@ -2,17 +2,17 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796727778,
+   "degisme": 1796801248,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796727778,
-   "kayit": 206
+   "degisme": 1796801248,
+   "kayit": 208
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1796796452,
+   "degisme": 1796801277,
    "kayit": 214
   },
   "uretim_aylik": {
@@ -32,23 +32,23 @@
   },
   "tozboya_detay": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
-   "kayit": 561
+   "degisme": 1796623351,
+   "kayit": 563
   },
   "tozboya_hurda_boya": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
-   "kayit": 10
+   "degisme": 1796623351,
+   "kayit": 11
   },
   "tozboya_kimyasal": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1795767805,
+   "degisme": 1796623351,
    "kayit": 58
   },
   "kalip_kayitlari": {
    "kaynak": "ALBOND_DASHBOARD_GUNCEL.xlsx",
-   "degisme": 1796042762,
-   "kayit": 13051
+   "degisme": 1796734801,
+   "kayit": 13146
   },
   "ik_norm": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
@@ -72,14 +72,14 @@
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
-   "degisme": 1796715589,
-   "kayit": 256
+   "degisme": 1796795524,
+   "kayit": 262
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
-   "degisme": 1796626900,
+   "degisme": 1796737417,
    "kayit": 74
   }
  },
- "olusturma": "2026-12-09T09:23:08"
+ "olusturma": "2026-12-09T10:38:13"
 }
