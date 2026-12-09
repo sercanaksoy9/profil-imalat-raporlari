@@ -12,7 +12,7 @@
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1796727765,
+   "degisme": 1796796452,
    "kayit": 214
   },
   "uretim_aylik": {
@@ -72,8 +72,8 @@
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
-   "degisme": 1796637013,
-   "kayit": 180
+   "degisme": 1796715589,
+   "kayit": 256
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
@@ -81,5 +81,5 @@
    "kayit": 74
   }
  },
- "olusturma": "2026-12-08T14:08:05"
+ "olusturma": "2026-12-09T09:23:08"
 }
