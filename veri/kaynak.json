@@ -2,12 +2,12 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796907526,
+   "degisme": 1796928110,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1796907526,
+   "degisme": 1796928110,
    "kayit": 210
   },
   "fire": {
@@ -17,13 +17,13 @@
   },
   "uretim_aylik": {
    "kaynak": "ALBOND PRES ÜRETİMLER AYLIK 2023-2026.xls",
-   "degisme": 1794477787,
-   "kayit": 321
+   "degisme": 1796928086,
+   "kayit": 330
   },
   "enerji": {
    "kaynak": "ENERJİ SARFİYATLAR 2026_Rev.xlsx",
-   "degisme": 1796651851,
-   "kayit": 10
+   "degisme": 1796927417,
+   "kayit": 11
   },
   "tozboya_aylik": {
    "kaynak": "ALBOND TOZ BOYA ÜRETİMERİ AYLIK 2025-2026.xls",
@@ -81,5 +81,5 @@
    "kayit": 74
   }
  },
- "olusturma": "2026-12-10T16:23:06"
+ "olusturma": "2026-12-11T09:00:04"
 }
