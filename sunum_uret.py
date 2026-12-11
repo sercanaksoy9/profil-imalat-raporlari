@@ -534,39 +534,35 @@ def _yillik_slayt(slayt, kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_m
     sutun(slayt, kutu, baslik + (" (ton)" if ton else ""), AY_BUYUK, seriler, YIL_RENK[-len(yillar):],
           bicim, eksen_bicim='#,##0,' if ton else None, etiketli=[len(yillar) - 1])
     Y = ay.year
+    # kıyas yılbaşından seçili aya kadar TÜM dönemle yapılır (Oca–Kas 2026 ↔ Oca–Kas 2025);
+    # verisi olmayan ay üretimsiz sayılır (0 kg), dönemden atılmaz
     donem = [dt.date(Y, m, 1) for m in range(1, ay.month + 1)]
-    # kıyas yalnızca iki yılda da verisi olan aylar üzerinden (eksik aylar yanıltmasın)
-    ortak_ay = [a for a in donem if d.get(a) is not None and d.get(a.replace(year=Y - 1)) is not None]
-    cur = [d.get(a) for a in donem]
-    k_cur = [d.get(a) for a in ortak_ay]
-    onc = [d.get(a.replace(year=Y - 1)) for a in ortak_ay]
-    tam = len(ortak_ay) == len([v for v in cur if v is not None])
+    gecen = [a.replace(year=Y - 1) for a in donem]
     ad_donem = f"Oca–{AY_ADI[ay.month - 1][:3]}"
-    # kıyaslanan ayların adı: ardışıksa "Şub–Kas", değilse "Oca, Mar, Nis"
-    if tam:
-        ad_kiyas = ad_donem
-    elif ortak_ay and [a.month for a in ortak_ay] == list(range(ortak_ay[0].month, ortak_ay[-1].month + 1)):
-        ad_kiyas = f"{AY_ADI[ortak_ay[0].month - 1][:3]}–{AY_ADI[ortak_ay[-1].month - 1][:3]}"
-    else:
-        ad_kiyas = ", ".join(AY_ADI[a.month - 1][:3] for a in ortak_ay) or "–"
-    # iki yıl da aynı aylarla gösterilir: ekrandaki iki sayı ile değişim oranı birbirini tutar
+    cur = [d.get(a) for a in donem]
     if toplam_mi:
-        a, b = _top(k_cur), _top(onc)
+        a, b = _top(cur) or 0, _top([d.get(g) for g in gecen]) or 0
         deg, renk = _degisim(_yuzde(a, b))
-        son = ((f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000, 3)} ton", KOYU) if tam else
-               (f"{Y} {ad_donem} toplam", f"{_tr((_top(cur) or 0) / 1000, 3)} ton", KOYU))
-        satir = [(f"{Y} {ad_kiyas} toplam", f"{_tr((a or 0) / 1000, 3)} ton", KOYU),
-                 (f"{Y - 1} {ad_kiyas} toplam", f"{_tr((b or 0) / 1000, 3)} ton", GRI1),
-                 (f"Değişim ({ad_kiyas})", deg, renk),
-                 son]
+        satir = [(f"{Y} {ad_donem} toplam", f"{_tr(a / 1000, 3)} ton", KOYU),
+                 (f"{Y - 1} {ad_donem} toplam", f"{_tr(b / 1000, 3)} ton", GRI1),
+                 (f"Değişim ({ad_donem})", deg, renk),
+                 (f"{Y} aylık ortalama", f"{_tr(a / 1000 / len(donem), 3)} ton", KOYU)]
     else:
-        a, b = _ort(k_cur), _ort(onc)
+        kg = tablo.get((kaynak, "kg/ay"), {})
+
+        def donem_ort(aylar):
+            # dönem hızı = toplam kg ÷ toplam saat (gün); saat = kg ÷ kg/saat. Boş ay 0 kg, 0 saat.
+            cift = [(kg.get(x), d.get(x)) for x in aylar if kg.get(x) and d.get(x)]
+            if kg and cift:
+                return sum(k for k, _ in cift) / sum(k / h for k, h in cift)
+            return _ort([d.get(x) for x in aylar])
+
+        a, b = donem_ort(donem), donem_ort(gecen)
         deg, renk = _degisim(_yuzde(a, b))
-        birim = olcu
         enyi = max(((v, i) for i, v in enumerate(cur) if v is not None), default=(None, None))
-        satir = [(f"{Y} {ad_kiyas} ort. ({birim})", _tr(a), KOYU),
-                 (f"{Y - 1} {ad_kiyas} ort.", _tr(b), GRI1),
-                 (f"Değişim ({ad_kiyas})", deg, renk),
+        satir = [(f"{Y} {ad_donem} ort. ({olcu})", _tr(a), KOYU),
+                 (f"{Y - 1} {ad_donem} ort.", _tr(b), GRI1),
+                 (f"Değişim ({ad_donem})", deg, renk),
                  ("En yüksek ay", f"{AY_ADI[enyi[1]]} · {_tr(enyi[0])}" if enyi[0] else "–", KOYU)]
     kpi_kart(slayt, kutu, satir)
 
@@ -752,7 +748,7 @@ def sunum_uret(veriler: dict, ay: dt.date, sablon: Path = SABLON) -> tuple[bytes
     for no, olcu, baslik in [(15, "kg/ay", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Ay)"),
                              (16, "kg/gün", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Gün)"),
                              (17, "kg/saat", "Yıllara Göre Boyahane Üretim Grafiği (Kg/Saat)")]:
-        tablo_tb = {("TB", olcu): {a: v for (ol, a), v in tb.items() if ol == olcu}}
+        tablo_tb = {("TB", o_): {a: v for (ol, a), v in tb.items() if ol == o_} for o_ in {olcu, "kg/ay"}}
         _yillik_slayt(s[no - 1], KUTU_1[0], baslik, tablo_tb, "TB", olcu, [Y - 1, Y], ay,
                       olcu == "kg/ay")
     tb_son = max((a for (ol, a), v in tb.items() if ol == "kg/ay" and v and a <= ay), default=None)
