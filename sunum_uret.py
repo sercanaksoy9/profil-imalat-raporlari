@@ -541,23 +541,32 @@ def _yillik_slayt(slayt, kutu, baslik, tablo, kaynak, olcu, yillar, ay, toplam_m
     k_cur = [d.get(a) for a in ortak_ay]
     onc = [d.get(a.replace(year=Y - 1)) for a in ortak_ay]
     tam = len(ortak_ay) == len([v for v in cur if v is not None])
-    onc_etiket = f"{Y - 1} aynı dönem" if tam else f"{Y - 1} aynı {len(ortak_ay)} ay"
     ad_donem = f"Oca–{AY_ADI[ay.month - 1][:3]}"
-    if toplam_mi:
-        a, b = _top(cur), _top(onc)
-        deg, renk = _degisim(_yuzde(_top(k_cur), b))
-        satir = [(f"{Y} {ad_donem} toplam", f"{_tr((a or 0) / 1000, 3)} ton", KOYU),
-                 (onc_etiket, f"{_tr((b or 0) / 1000, 3)} ton", GRI1),
-                 ("Değişim" if tam else "Değişim (aynı aylar)", deg, renk),
-                 (f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000, 3)} ton", KOYU)]
+    # kıyaslanan ayların adı: ardışıksa "Şub–Kas", değilse "Oca, Mar, Nis"
+    if tam:
+        ad_kiyas = ad_donem
+    elif ortak_ay and [a.month for a in ortak_ay] == list(range(ortak_ay[0].month, ortak_ay[-1].month + 1)):
+        ad_kiyas = f"{AY_ADI[ortak_ay[0].month - 1][:3]}–{AY_ADI[ortak_ay[-1].month - 1][:3]}"
     else:
-        a, b = _ort(cur), _ort(onc)
-        deg, renk = _degisim(_yuzde(_ort(k_cur), b))
+        ad_kiyas = ", ".join(AY_ADI[a.month - 1][:3] for a in ortak_ay) or "–"
+    # iki yıl da aynı aylarla gösterilir: ekrandaki iki sayı ile değişim oranı birbirini tutar
+    if toplam_mi:
+        a, b = _top(k_cur), _top(onc)
+        deg, renk = _degisim(_yuzde(a, b))
+        son = ((f"{Y} aylık ortalama", f"{_tr((_ort(cur) or 0) / 1000, 3)} ton", KOYU) if tam else
+               (f"{Y} {ad_donem} toplam", f"{_tr((_top(cur) or 0) / 1000, 3)} ton", KOYU))
+        satir = [(f"{Y} {ad_kiyas} toplam", f"{_tr((a or 0) / 1000, 3)} ton", KOYU),
+                 (f"{Y - 1} {ad_kiyas} toplam", f"{_tr((b or 0) / 1000, 3)} ton", GRI1),
+                 (f"Değişim ({ad_kiyas})", deg, renk),
+                 son]
+    else:
+        a, b = _ort(k_cur), _ort(onc)
+        deg, renk = _degisim(_yuzde(a, b))
         birim = olcu
         enyi = max(((v, i) for i, v in enumerate(cur) if v is not None), default=(None, None))
-        satir = [(f"{Y} ortalama ({birim})", _tr(a), KOYU),
-                 (onc_etiket, _tr(b), GRI1),
-                 ("Değişim" if tam else "Değişim (aynı aylar)", deg, renk),
+        satir = [(f"{Y} {ad_kiyas} ort. ({birim})", _tr(a), KOYU),
+                 (f"{Y - 1} {ad_kiyas} ort.", _tr(b), GRI1),
+                 (f"Değişim ({ad_kiyas})", deg, renk),
                  ("En yüksek ay", f"{AY_ADI[enyi[1]]} · {_tr(enyi[0])}" if enyi[0] else "–", KOYU)]
     kpi_kart(slayt, kutu, satir)
 
