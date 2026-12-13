@@ -886,11 +886,16 @@ if __name__ == "__main__":
     if bilgi:
         en_son = max(v.get("degisme", 0) for v in bilgi.values())
         senkron = f"{pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}"
-    t = tutanak.olustur(ofis(tablolar), senkron=senkron)
+    ekip = ofis(tablolar)
+    t = tutanak.olustur(ekip, senkron=senkron)
     print(tutanak.metin(t))
     if len(sys.argv) > 1:
         from ortak import DURUM_RENK
         Path(sys.argv[1]).write_bytes(tutanak.pdf(t, DURUM_RENK))
         print(f"\nPDF: {sys.argv[1]}")
+        import mudur
+        yol = Path(sys.argv[1]).with_name(f"mudur_raporu_{t['tarih']:%Y%m%d}.pdf")
+        yol.write_bytes(mudur.pdf(t["mudur"], ekip, DURUM_RENK, senkron))
+        print(f"Müdür raporu PDF: {yol}")
     if senkron:
         print(f"Son senkron verisi: {senkron}")
