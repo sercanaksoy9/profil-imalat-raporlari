@@ -519,6 +519,159 @@ def metin(r, kisa=False):
     return "\n".join(s)
 
 
+# --------------------------------------------------------------------- PDF (en fazla 2 sayfa)
+def _kisalt(t, n):
+    t = str(t)
+    return t if len(t) <= n else t[:n - 1].rsplit(" ", 1)[0] + "…"
+
+
+def pdf(r, ekip, renk, senkron=None):
+    """Müdür özet raporu PDF'i (bytes): sade, açık tema, en fazla 2 sayfa.
+    renk: durum → hex (ortak.DURUM_RENK)."""
+    for sade in (False, True):                 # sığmazsa sadeleştirip yeniden dene
+        veri, sayfa = _pdf(r, ekip, renk, senkron, sade)
+        if sayfa <= 2:
+            break
+    return veri
+
+
+def _pdf(r, ekip, renk, senkron, sade):
+    import io
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle, KeepTogether
+    from xml.sax.saxutils import escape as x
+
+    import tutanak
+    tutanak._fontlar()
+    INK, MUTED, CIZGI, ZEMIN, KABUK = "#232b37", "#5f6978", "#dde1e6", "#f5f6f7", "#1f3a5f"
+    st = {
+        "k": ParagraphStyle("k", fontName="TN", fontSize=8, leading=10, textColor=colors.white),
+        "b": ParagraphStyle("b", fontName="TNB", fontSize=16, leading=20, textColor=colors.white),
+        "h": ParagraphStyle("h", fontName="TNB", fontSize=10.5, leading=13, textColor=KABUK, spaceBefore=7,
+                            spaceAfter=3),
+        "p": ParagraphStyle("p", fontName="TN", fontSize=8.2, leading=10.6, textColor=INK),
+        "pb": ParagraphStyle("pb", fontName="TNB", fontSize=8.2, leading=10.6, textColor=INK),
+        "m": ParagraphStyle("m", fontName="TN", fontSize=7.4, leading=9.4, textColor=MUTED),
+        "n": ParagraphStyle("n", fontName="TNB", fontSize=17, leading=19, alignment=1),
+        "nc": ParagraphStyle("nc", fontName="TN", fontSize=7.5, leading=9, alignment=1, textColor=MUTED),
+        "ph": ParagraphStyle("ph", fontName="TNB", fontSize=9, leading=11.5, textColor=INK),
+    }
+    P = lambda m, s="p": Paragraph(x(str(m)), st[s])
+    R = lambda d: colors.HexColor(renk.get(d) or "#a3abb8")
+
+    def acik(d, k=0.85):
+        h = (renk.get(d) or "#a3abb8").lstrip("#")
+        return colors.Color(*((int(h[i:i + 2], 16) + (255 - int(h[i:i + 2], 16)) * k) / 255 for i in (0, 2, 4)))
+    G = 180 * mm
+    ince = [("FONTNAME", (0, 0), (-1, -1), "TN"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5)]
+    durum_ad = {"alarm": "Alarm", "dikkat": "Dikkat", "normal": "Normal", "veri yok": "Veri yok"}
+    h = []
+
+    # Başlık şeridi
+    bas = Table([[P("ALBOND · PROFİL İMALAT · SANAL OFİS", "k"),
+                  P(f"{r['tarih']:%d.%m.%Y}" + (f" · son veri {senkron}" if senkron else ""), "k")],
+                 [P("Müdür Özet Raporu", "b"), ""]], colWidths=[G * 0.62, G * 0.38])
+    bas.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(KABUK)),
+                             ("SPAN", (0, 1), (1, 1)), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                             ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 1), (-1, 1), 8)]))
+    h += [bas, Spacer(1, 4 * mm)]
+
+    # Sayaçlar + genel değerlendirme
+    sy = r["sayim"]
+    genel = "alarm" if sy["alarm"] else "dikkat" if sy["dikkat"] else "normal"
+    ozet = (f"{len(r['problemler'])} öncelikli problem, {len(r['plan'])} eylem. "
+            + ("Önce alarmdaki bölümler: " + ", ".join(dict.fromkeys(g["ajan"].oda for g in r["problemler"]
+                                                                     if g["durum"] == "alarm")) + "."
+               if sy["alarm"] else "Alarm yok."))
+    hucre = []
+    for d in ("alarm", "dikkat", "normal"):
+        n_st = ParagraphStyle("n" + d, parent=st["n"], textColor=R(d))
+        hucre.append([Paragraph(str(sy[d]), n_st), P(durum_ad[d] + " bölüm", "nc")])
+    say = Table([[Table([[a], [b]], colWidths=[24 * mm]) for a, b in hucre] +
+                 [[P("Genel değerlendirme: " + {"alarm": "KRİTİK", "dikkat": "İZLEMEDE", "normal": "NORMAL"}[genel],
+                     "pb"), P(ozet)]]], colWidths=[26 * mm] * 3 + [G - 78 * mm])
+    say.setStyle(TableStyle([("BOX", (i, 0), (i, 0), 0.6, colors.HexColor(CIZGI)) for i in range(3)] +
+                            [("BACKGROUND", (3, 0), (3, 0), acik(genel, 0.88)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                             ("LEFTPADDING", (3, 0), (3, 0), 8)]))
+    h.append(say)
+
+    # Bölüm durumu
+    h.append(P("Bölüm durumu", "h"))
+    tb = [[P("Bölüm", "pb"), P("Durum", "pb"), P("Gösterge", "pb"), P("Değer", "pb"), P("Kıyas", "pb")]]
+    stil = []
+    for i, a in enumerate(ekip, 1):
+        tb.append([P(a.oda), P(durum_ad[a.durum], "pb"), P(a.kpi_ad), P(a.kpi_deger, "pb"), P(_kisalt(a.kpi_not, 70), "m")])
+        stil.append(("BACKGROUND", (1, i), (1, i), acik(a.durum)))
+    t = Table(tb, colWidths=[30 * mm, 17 * mm, 45 * mm, 24 * mm, 64 * mm])
+    t.setStyle(TableStyle(ince + stil + [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(ZEMIN)),
+                                         ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor(CIZGI))]))
+    h.append(t)
+
+    if r["iliskiler"]:
+        h.append(P("Bölümler arası tespit", "h"))
+        h += [P("• " + il) for il in r["iliskiler"]]
+
+    # Öncelikli problemler
+    h.append(P("Öncelikli problemler", "h"))
+    for i, g in enumerate(r["problemler"], 1):
+        k = g["kural"]
+        sat = [("Problem", _kisalt(g["bulgular"][0], 190) + (f" (+{len(g['bulgular']) - 1} bulgu)"
+                                                                if len(g["bulgular"]) > 1 else "")),
+               ("Kök neden", "; ".join(k["kok"][:2 if sade else 3])),
+               ("Çözüm", "; ".join(k["cozum"][:1 if sade else 2])),
+               ("Finansal etki", g["finans"].replace(" (birim fiyat tanımlı değil: mudur.FIYAT)",
+                                                     " (birim fiyat tanımlı değil)"))]
+        if not sade:
+            sat.insert(2, ("Ölçüm / veri", ", ".join(k["degisken"][:3]) + " · veri: " + ", ".join(k["veri"])))
+            sat.append(("Otomasyon / agent", f"{k['otomasyon']} · {k['agent']}"))
+        rows = [[Paragraph(f"{i}. {x(k['baslik'])} <font name='TN' size='7.5' color='{MUTED}'>· "
+                           f"{x(g['ajan'].oda)} · {durum_ad[g['durum']]}</font>", st["ph"]), ""]] + \
+               [[P(a, "pb"), P(b)] for a, b in sat]
+        tp = Table(rows, colWidths=[30 * mm, G - 33 * mm])
+        tp.setStyle(TableStyle(ince + [("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), acik(g["durum"], 0.82)),
+                                       ("LINEBEFORE", (0, 0), (0, -1), 3, R(g["durum"])),
+                                       ("LINEBELOW", (0, -1), (-1, -1), 0.4, colors.HexColor(CIZGI)),
+                                       ("TOPPADDING", (0, 1), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 1), (-1, -1), 1.5)]))
+        h += [KeepTogether([tp]), Spacer(1, 2.5 * mm)]
+
+    if r["veri"]:
+        h.append(P("Veri disiplini (eksik / şüpheli kayıt)", "h"))
+        h += [P(f"• {g['kural']['baslik']} ({g['ajan'].oda}): {_kisalt(g['bulgular'][0], 150)}") for g in r["veri"]]
+
+    # Eylem planı
+    ep = [[P("No", "pb"), P("Eylem", "pb"), P("Sorumlu", "pb"), P("Termin", "pb"), P("Öncelik", "pb")]]
+    stil = []
+    for i, p_ in enumerate(r["plan"], 1):
+        ep.append([P(i), P(p_["is"]), P(p_["sorumlu"]), P(f"{p_['termin']:%d.%m.%Y}"), P(p_["oncelik"], "pb")])
+        stil.append(("BACKGROUND", (4, i), (4, i), acik("alarm" if p_["oncelik"] == "Yüksek" else "dikkat")))
+    te = Table(ep, colWidths=[9 * mm, 96 * mm, 37 * mm, 21 * mm, 17 * mm], repeatRows=1)
+    te.setStyle(TableStyle(ince + stil + [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(ZEMIN)),
+                                          ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor(CIZGI))]))
+    h.append(KeepTogether([P("Sonuç ve eylem planı", "h"), te]))
+
+    def alt(c, d):
+        c.saveState()
+        c.setFont("TN", 7)
+        c.setFillColor(colors.HexColor(MUTED))
+        c.drawString(15 * mm, 9 * mm, "Sanal Ofis ajan raporlarından kural tabanlı otomatik özet. "
+                                      "Ayrıntı: günlük değerlendirme toplantısı tutanağı.")
+        c.drawRightString(195 * mm, 9 * mm, f"Sayfa {d.page}")
+        c.restoreState()
+
+    tampon = io.BytesIO()
+    doc = SimpleDocTemplate(tampon, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=12 * mm,
+                            bottomMargin=14 * mm, title=f"Müdür Özet Raporu {r['tarih']:%d.%m.%Y}",
+                            author="Sanal Ofis")
+    doc.build(h, onFirstPage=alt, onLaterPages=alt)
+    return tampon.getvalue(), doc.page
+
+
 if __name__ == "__main__":
     # python mudur.py --promptlar  → bütün ajan promptlarını yazdırır
     import sys

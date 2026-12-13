@@ -211,11 +211,20 @@ def _tutanak_pdf(anahtar, _t):
 tt = tutanak.olustur(ekip, senkron=tarih_saat(son_degisme) if son_degisme else None)
 tt_metin = tutanak.metin(tt)
 
+@st.cache_data(show_spinner=False)
+def _mudur_pdf(anahtar, _r, _ekip):
+    return mudur.pdf(_r, _ekip, DURUM_RENK, tarih_saat(son_degisme) if son_degisme else None)
+
+
 # Müdür özet raporu: bütün ajan raporlarından önceliklendirilmiş problem → kök neden → çözüm
 mr = tt["mudur"]
 md = lambda t: str(t).replace("$", "\\$")       # Streamlit'te $ LaTeX sayılmasın
 with st.container(border=True, key="mudur_raporu"):
-    st.markdown(f"#### 🧑‍💼 Müdür özet raporu · {mr['tarih']:%d.%m.%Y}")
+    sol, sag = st.columns([3, 1], vertical_alignment="center")
+    sol.markdown(f"#### 🧑‍💼 Müdür özet raporu · {mr['tarih']:%d.%m.%Y}")
+    sag.download_button("📄 Müdür raporu (PDF, 2 sayfa)", data=_mudur_pdf(tt_metin, mr, ekip),
+                        file_name=f"mudur_raporu_{mr['tarih']:%Y%m%d}.pdf", mime="application/pdf",
+                        width="stretch")
     st.caption("Bütün ajan raporları okunup en etkili problemler seçildi. Kural tabanlı; ek maliyet yok.")
     for il in mr["iliskiler"]:
         st.markdown(f'<div style="border-left:4px solid {YAZI};padding:4px 10px;margin:4px 0">{e(il)}</div>',
