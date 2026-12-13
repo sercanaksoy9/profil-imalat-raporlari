@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 import ajanlar
+import mudur
 
 # (agent kodu, bulgu metninde aranan desen, aksiyon, termin: iş günü)
 AKSIYON = [
@@ -136,6 +137,7 @@ def olustur(ekip, tarih=None, senkron=None):
                             if b.durum in ajanlar.DURUMLAR else 0) if b.durum in ("alarm", "dikkat")],
         "aksiyonlar": aks,
         "sonuc": sonuc(ekip, tarih, sayim, aks, senkron),
+        "mudur": mudur.rapor(ekip, tarih),
         # olumlu gelişmeler: kıyası olan ve normal kalan bulgular
         "izlenecek": [(a.oda, b.metin) for a in ekip for b in a.bulgular
                       if b.durum == "normal" and "→" in b.metin][:6],
@@ -165,6 +167,8 @@ def metin(t):
     if t["izlenecek"]:
         s += ["", "**5. Normal seyreden göstergeler**"] + [f"• {oda}: {m}" for oda, m in t["izlenecek"]]
     s += ["", sonuc_metin(t["sonuc"])]
+    if t.get("mudur"):
+        s += ["", "**7. " + mudur.metin(t["mudur"], kisa=True).lstrip("*")]
     return "\n".join(s)
 
 
@@ -296,6 +300,33 @@ def pdf(t, renk):
     tsn = Table(ts, colWidths=[30 * mm, 22 * mm, 128 * mm])
     tsn.setStyle(TableStyle(taban + renkli + [("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor(INK))]))
     hikaye.append(tsn)
+
+    mr = t.get("mudur")
+    if mr:
+        hikaye.append(P("7. Müdür özet raporu", "h"))
+        for il in mr["iliskiler"]:
+            hikaye.append(P("• " + il))
+        for i, g in enumerate(mr["problemler"], 1):
+            k = g["kural"]
+            hikaye.append(P(f"{i}. {k['baslik']} · {g['ajan'].oda} · {DURUM_ADI[g['durum']]}", "pb"))
+            satirlar = [("Problem", "; ".join(g["bulgular"][:3]) + (f" (+{len(g['bulgular']) - 3})"
+                                                                     if len(g["bulgular"]) > 3 else "")),
+                        ("Kök nedenler", "; ".join(k["kok"])), ("Ölçülebilir değişkenler", ", ".join(k["degisken"])),
+                        ("Veri ihtiyacı", ", ".join(k["veri"])), ("Çözüm", "; ".join(k["cozum"])),
+                        ("Finansal etki", g["finans"]), ("Otomasyon", k["otomasyon"]), ("Agent", k["agent"])]
+            tp = Table([[P(ba, "pb"), P(de)] for ba, de in satirlar], colWidths=[36 * mm, 144 * mm])
+            tp.setStyle(TableStyle(taban + [("BACKGROUND", (0, 0), (0, -1), acik(g["durum"], 0.88))]))
+            hikaye.append(tp)
+        if mr["veri"]:
+            hikaye.append(P("Veri disiplini", "pb"))
+            hikaye += [P(f"• {g['kural']['baslik']} ({g['ajan'].oda}): {g['bulgular'][0]}") for g in mr["veri"]]
+        hikaye.append(P("Sonuç ve eylem planı", "pb"))
+        ep = [[P("No", "pb"), P("İş", "pb"), P("Sorumlu", "pb"), P("Termin", "pb"), P("Öncelik", "pb")]] + [
+            [P(i), P(p_["is"]), P(p_["sorumlu"]), P(f"{p_['termin']:%d.%m.%Y}"), P(p_["oncelik"])]
+            for i, p_ in enumerate(mr["plan"], 1)]
+        te = Table(ep, colWidths=[9 * mm, 95 * mm, 38 * mm, 21 * mm, 17 * mm], repeatRows=1)
+        te.setStyle(TableStyle(taban + bas_stil))
+        hikaye.append(te)
 
     hikaye += [Spacer(1, 10 * mm)]
     imza = Table([[P("Hazırlayan", "k"), P("Onaylayan", "k")],
