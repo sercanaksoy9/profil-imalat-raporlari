@@ -37,7 +37,8 @@ RAPORLAR = {}
 # Ekranda olan ve buluta gönderilen raporlar (yeni başlık eklenince buraya)
 AKTIF_RAPORLAR = ["pres_rapor_ozet", "pres_rapor_gunluk", "fire", "uretim_aylik", "enerji", "tozboya_aylik",
                   "tozboya_detay", "tozboya_hurda_boya", "tozboya_kimyasal",
-                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip"]
+                  "kalip_kayitlari", "ik_norm", "ik_kadro", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip",
+                  "billet"]
 
 
 def rapor(anahtar, kelimeler, haric=()):
@@ -717,6 +718,69 @@ def yeni_kalip(yol):
     d["kalip"] = pd.to_numeric(kod[0], errors="coerce").astype("Int64")     # kalıp kayıtlarındaki numara
     d["no"] = pd.to_numeric(d["no"], errors="coerce").astype("Int64")
     return d.reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------
+# BİLLET TABLOSU: her gün bir sayfa (sayfa adı = sabah sayım tarihi);
+# 152 MM (6") ve 203 MM (8") grupları; ADET, ALAŞIM, SINIF, TOPLAM KG.
+# TOPLAM KG bazı hücrelerde gram girilmiş (10.321.562 = 10.321 kg): adet
+# başına 2 tondan ağırsa 1000'e bölünür (6 m billet: 152 mm ≈ 295 kg, 203 mm ≈ 526 kg).
+# ---------------------------------------------------------------------
+BILLET_SON_SAYFA = 60          # yalnız son 60 günlük sayfa okunur (hız)
+
+
+def _sayfa_tarihi(ad, yil):
+    m = re.search(r"(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?", str(ad))
+    if not m:
+        return None
+    g, a, y = m.groups()
+    y = int(y) + (2000 if y and len(y) == 2 else 0) if y else yil
+    try:
+        return pd.Timestamp(int(y), int(a), int(g))
+    except ValueError:
+        return None
+
+
+@rapor("billet", ("billet",), haric=("ozet",))
+def billet(yol):
+    xl = pd.ExcelFile(yol)
+    yil = pd.Timestamp(Path(yol).stat().st_mtime, unit="s").year
+    sayfalar = [(ad, _sayfa_tarihi(ad, yil)) for ad in xl.sheet_names]
+    sayfalar = [(ad, t) for ad, t in sayfalar if t is not None][-BILLET_SON_SAYFA:]
+    satirlar = []
+    for ad, tarih in sayfalar:
+        d = pd.read_excel(xl, sheet_name=ad, header=None)
+        kol, cap = None, None
+        for _, s in d.iterrows():
+            hucre = [_sade(v) if pd.notna(v) else "" for v in s.tolist()]
+            if kol is None and any("alasim" in h for h in hucre) and any("toplam" in h for h in hucre):
+                kol = {"adet": next((i for i, h in enumerate(hucre) if h.startswith("adet")), None),
+                       "alasim": next(i for i, h in enumerate(hucre) if "alasim" in h),
+                       "sinif": next((i for i, h in enumerate(hucre) if "sinif" in h), None),
+                       "kg": next(i for i, h in enumerate(hucre) if "toplam" in h)}
+                continue
+            metin = " ".join(hucre)
+            if re.search(r"\b152\b", metin):
+                cap = '6"'
+            elif re.search(r"\b203\b", metin):
+                cap = '8"'
+            if kol is None or cap is None:
+                continue
+            alasim = s.iloc[kol["alasim"]]
+            kg = pd.to_numeric(s.iloc[kol["kg"]], errors="coerce")
+            if pd.isna(alasim) or str(alasim).strip() == "" or pd.isna(kg) or "toplam" in metin:
+                continue
+            adet = pd.to_numeric(s.iloc[kol["adet"]], errors="coerce") if kol["adet"] is not None else float("nan")
+            if (pd.notna(adet) and adet > 0 and kg / adet > 2000) or (pd.isna(adet) and kg > 1e6):
+                kg = kg / 1000
+            sinif = s.iloc[kol["sinif"]] if kol["sinif"] is not None else None
+            satirlar.append({"tarih": tarih, "cap": cap, "alasim": str(alasim).strip().upper(),
+                             "sinif": str(sinif).strip().upper() if pd.notna(sinif) else "",
+                             "adet": adet, "kg": float(kg)})
+    t = pd.DataFrame(satirlar, columns=["tarih", "cap", "alasim", "sinif", "adet", "kg"])
+    for c in ("cap", "alasim", "sinif"):
+        t[c] = t[c].astype("string")
+    return t
 
 
 @rapor("bakim", ("talep",), haric=())
