@@ -12,6 +12,7 @@ import streamlit as st
 
 import ajanlar
 import ofis_sahne
+import mudur
 import tutanak
 from ortak import DURUM_RENK, SONUK, YAZI, OFIS_ZEMIN as ZEMIN, rapor_verisi, tarih_saat
 
@@ -209,6 +210,38 @@ def _tutanak_pdf(anahtar, _t):
 
 tt = tutanak.olustur(ekip, senkron=tarih_saat(son_degisme) if son_degisme else None)
 tt_metin = tutanak.metin(tt)
+
+# Müdür özet raporu: bütün ajan raporlarından önceliklendirilmiş problem → kök neden → çözüm
+mr = tt["mudur"]
+md = lambda t: str(t).replace("$", "\\$")       # Streamlit'te $ LaTeX sayılmasın
+with st.container(border=True, key="mudur_raporu"):
+    st.markdown(f"#### 🧑‍💼 Müdür özet raporu · {mr['tarih']:%d.%m.%Y}")
+    st.caption("Bütün ajan raporları okunup en etkili problemler seçildi. Kural tabanlı; ek maliyet yok.")
+    for il in mr["iliskiler"]:
+        st.markdown(f'<div style="border-left:4px solid {YAZI};padding:4px 10px;margin:4px 0">{e(il)}</div>',
+                    unsafe_allow_html=True)
+    for i, g in enumerate(mr["problemler"], 1):
+        k = g["kural"]
+        with st.expander(f"{'🔴' if g['durum'] == 'alarm' else '🟡'} {i}. {k['baslik']} · {g['ajan'].oda} · "
+                         f"{md(g['finans'])}", expanded=i == 1):
+            st.markdown(md("  \n".join([
+                f"**1. Problem:** {'; '.join(g['bulgular'][:3])}",
+                f"**2. Kök nedenler:** {'; '.join(k['kok'])}",
+                f"**3. Ölçülebilir değişkenler:** {', '.join(k['degisken'])}",
+                f"**4. Veri ihtiyacı:** {', '.join(k['veri'])}",
+                f"**5. Çözüm:** {'; '.join(k['cozum'])}",
+                f"**6. Finansal etki:** {g['finans']}",
+                f"**7. Otomasyon:** {k['otomasyon']}",
+                f"**8. Agent:** {k['agent']}"])))
+    if mr["veri"]:
+        st.markdown("**Veri disiplini:** " + " · ".join(f"{g['kural']['baslik']} ({g['ajan'].oda})" for g in mr["veri"]))
+    st.markdown("**Sonuç ve eylem planı**")
+    st.dataframe(pd.DataFrame([{"Öncelik": p["oncelik"], "İş": p["is"], "Sorumlu": p["sorumlu"],
+                                "Termin": p["termin"].strftime("%d.%m.%Y")} for p in mr["plan"]]),
+                 hide_index=True, width="stretch")
+    with st.expander("Ajan rol promptları (hepsi Üretim Müdürü'ne bağlı)"):
+        secim = st.selectbox("Ajan", list(mudur.ROLLER), format_func=lambda kd: mudur.ROLLER[kd]["unvan"])
+        st.code(mudur.prompt(secim), language=None)
 with st.container(border=True, key="tutanak"):
     sol, sag = st.columns([3, 1], vertical_alignment="center")
     sol.markdown(f"#### 📝 Günlük değerlendirme toplantısı · {tt['tarih']:%d.%m.%Y} {tt['saat']}")

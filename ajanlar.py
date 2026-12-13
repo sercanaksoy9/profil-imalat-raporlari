@@ -90,6 +90,7 @@ class AjanRaporu:
     bulgular: list = field(default_factory=list)
     ek: list = field(default_factory=list)      # ek KPI satırları: {"ad", "deger", "not"}
     yillik: list = field(default_factory=list)  # masadaki yıllık grafik: {"yil", "ton", "bu"}
+    olcu: dict = field(default_factory=dict)    # müdür raporu için ham ölçüler (kg, m², ton)
 
     @property
     def durum(self):
@@ -168,6 +169,7 @@ def pres_ajani(gunluk, bugun):
     onceki = _pres_toplam(d[(d["tarih"] < son) & (d["tarih"] >= son - pd.Timedelta(days=30))])
     r.kpi_deger = _yuzde(gun["fire"])
     r.kpi_not = f"30 gün ort. {_yuzde(onceki['fire'])} · {_s(gun['test'])} kg testere"
+    r.olcu.update(ham_kg=gun["ham"], fire=gun["fire"], fire_ort=onceki["fire"])
     gs = d[d["tarih"] == son]
     durus = gs["durus_dk"].sum()
     r.ekle("normal", f"{_gun(son)} özeti: hammadde {_s(gun['ham'])} kg, testere {_s(gun['test'])} kg, "
@@ -524,6 +526,7 @@ def planlama_ajani(aylik, gunluk=None):
         r.kpi_ad, r.kpi_deger = "Son ay pres üretimi", f"{_s(kg[son] / 1000, 1)} ton"
         r.kpi_not = f"{_ay(son)} · önceki 3 ay ort. {_s(onceki.mean() / 1000, 1)} ton"
     durum, sapma = degerlendir("aylik_kg", kg[son], onceki.mean() if len(onceki) else None)
+    r.olcu.update(kapanan_kg=kg[son], ort3_kg=onceki.mean() if len(onceki) else None)
     r.ekle(durum, f"Kapanan ay {_ay(son)}: {_s(kg[son])} kg, önceki 3 ay ort. "
                   f"{_s(onceki.mean())} kg → {sapma}.")
     gecen_yil = son - pd.DateOffset(years=1)
@@ -651,6 +654,7 @@ def tozboya_ajani(tozboya, detay=None):
     onceki = kg[kg.index < son].tail(3)
     r.kpi_deger = f"{_s(kg[son] / 1000, 1)} ton"
     r.kpi_not = f"{_ay(son)} · önceki 3 ay ort. {_s(onceki.mean() / 1000, 1)} ton"
+    r.olcu.update(boyanan_kg=kg[son], boyanan_ort_kg=onceki.mean() if len(onceki) else None)
     durum, sapma = degerlendir("boya_kg", kg[son], onceki.mean() if len(onceki) else None)
     r.ekle(durum, f"{_ay(son)} boyanan {_s(kg[son])} kg, önceki 3 ay ort. {_s(onceki.mean())} kg → {sapma}.")
     sonuc = []
@@ -666,6 +670,8 @@ def tozboya_ajani(tozboya, detay=None):
         g_onceki = gm2[gm2.index < a].tail(3)
         ort = g_onceki.mean() if len(g_onceki) else None
         durum, sapma = degerlendir("boya_g_m2", gm2[a], ort)
+        m2 = detay.loc[detay["tarih"].dt.to_period("M").dt.to_timestamp() == a, "m2"].fillna(0).sum()
+        r.olcu.update(boya_m2=m2, g_m2=gm2[a], g_m2_ort=ort)
         r.ekle(durum, f"Boya sarfiyatı {_ay(a)} {_s(gm2[a])} g/m², önceki 3 ay ort. {_s(ort)} g/m² → {sapma}.")
         sonuc.append(f"boya {_s(gm2[a])} g/m² ({sapma})")
     # Bilinen veri sorunu: bazı aylarda kg/saat ~3 kat yüksek girilmiş

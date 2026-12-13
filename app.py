@@ -19,7 +19,7 @@ import veri
 # import edilmiş yardımcı modülleri (raporlar, ajanlar ...) eski haliyle bellekte
 # tutabiliyor: yeni sayfa eski modülden olmayan bir adı isteyince ImportError.
 # Dosyası yüklendiğinden sonra değişen yerel modül, bağımlılık sırasıyla tazelenir.
-YEREL_MODULLER = ("veri", "raporlar", "ortak", "parola", "musteriler", "ajanlar", "tutanak",
+YEREL_MODULLER = ("veri", "raporlar", "ortak", "parola", "musteriler", "ajanlar", "tutanak", "mudur",
                   "ofis_sahne", "ozet_pdf", "sunum_html", "sunum_uret")
 
 
