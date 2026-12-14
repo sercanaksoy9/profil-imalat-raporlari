@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import streamlit.components.v1 as components
+import streamlit as st
 
 import ajanlar
 from ortak import DURUM_RENK, PALET, SONUK, YAZI, OFIS_ZEMIN as ZEMIN
@@ -36,5 +37,8 @@ def veri(ekip):
 def ciz(ekip):
     # </script> kaçışı: metinler JSON içinde güvenle gömülür
     gomulu = json.dumps(veri(ekip), ensure_ascii=False).replace("</", "<\\/")
-    components.html(SABLON.read_text(encoding="utf-8").replace("__VERI__", gomulu),
-                    height=YUKSEKLIK, scrolling=False)
+    html = SABLON.read_text(encoding="utf-8").replace("__VERI__", gomulu)
+    if hasattr(st, "iframe"):      # yeni Streamlit: components.html kaldırılıyor
+        st.iframe(html, height=YUKSEKLIK)
+    else:                          # eski kurulum (fabrika/ev PC'si güncellenmediyse)
+        components.html(html, height=YUKSEKLIK, scrolling=False)
