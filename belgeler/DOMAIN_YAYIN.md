@@ -18,5 +18,6 @@
 3. Render'da **Verify**. SSL (https kilidi) kendiliğinden gelir.
 
 ## 4. Sonra
+- Plan **free** (ücretsiz): 15 dk kimse açmazsa uyur, ilk açılış ~1 dk sürer. Uyumasın istenirse render.yaml'da `plan: starter` (7 $/ay).
 - Senkron günde 2 kez (12:00, 18:00) repoya gönderir → Render otomatik yeniden kurar (~2 dk).
 - Streamlit Cloud'daki eski adres kapatılabilir (iki yerde şifre tutmamak için).
