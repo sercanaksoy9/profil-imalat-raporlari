@@ -126,7 +126,7 @@ def olustur(ekip, tarih=None, senkron=None):
     aks = aksiyonlar(ekip, tarih)
     return {
         "tarih": tarih, "saat": TOPLANTI_SAATI, "yer": "Sanal Ofis · Toplantı odası",
-        "yoneten": "Üretim Müdürü (sanal)",
+        "yoneten": "Pres Master (Üretim Müdürü)",
         "katilimcilar": [f"{a.ad} ({a.oda})" for a in ekip],
         "sayim": sayim,
         "bolumler": [{"oda": a.oda, "ad": a.ad, "durum": a.durum, "kpi_ad": a.kpi_ad,
@@ -330,7 +330,7 @@ def pdf(t, renk):
 
     hikaye += [Spacer(1, 10 * mm)]
     imza = Table([[P("Hazırlayan", "k"), P("Onaylayan", "k")],
-                  [P("Sanal Ofis · Üretim Müdürü (agent)"), P("Üretim Müdürü")],
+                  [P("Sanal Ofis · Pres Master (agent)"), P("Üretim Müdürü")],
                   [P("\n"), P("İmza: ..............................")]], colWidths=[G / 2, G / 2])
     imza.setStyle(TableStyle([("FONTNAME", (0, 0), (-1, -1), "TN"), ("TOPPADDING", (0, 0), (-1, -1), 2)]))
     hikaye.append(imza)

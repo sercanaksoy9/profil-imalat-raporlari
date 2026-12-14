@@ -64,6 +64,12 @@ YENI_KALIP_COK_TEST = 3       # bu kadar ve üstü test: zor devreye giren kalı
 KALIP_KUSUR = re.compile(r"BOZUK|BOZUL|ÇİZGİ|ÇIZGI|GÖNYE|ÖLÇÜ|BOMBE|DAMAR|DALGA|ÇATLAK|YIRTIL|FİGÜR|ÇEKME|KULAK|"
                          r"BASIYOR|KAMBUR|EĞRİ", re.I)
 
+# Billet stoğu (BİLLET TABLOSU, sabah sayımı)
+BILLET_MIN_TON = 15           # toplam stok bunun altına inerse alarm (~3 günlük)
+BILLET_MIN_GUN = 3            # pres başına stok gün karşılığı bunun altındaysa alarm
+BILLET_BAYAT_GUN = 3          # son sayım bu kadar günden eskiyse dikkat
+ILK_OK_DIKKAT = 0.70          # tedarikçi ilk seferde OK oranı bunun altındaysa (≥3 kalıp) dikkat
+
 AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos",
       "Eylül", "Ekim", "Kasım", "Aralık"]
 
@@ -315,6 +321,19 @@ def _yeni_kalip_bulgulari(r, d, bugun):
                f"{s['kalip_kodu']} ({neden}, {s['firma']}{not_}) ilk basışta yüksek fire: "
                f"%{_s(s['fire_oran'] * 100)} ({_s(s['brut'])} kg brüt, {_s(s['kg_saat'])} kg/saat), "
                f"{int(s['test_sayisi'])} test, ilk test {s['ilk_test']:%d.%m.%Y}.")
+    tt = d[d["test_sayisi"] > 0]
+    if len(tt):
+        ok = (tt["test_sayisi"] == 1) & (tt["numune"] == "OK")
+        firma = {ad: (int(ok[g.index].sum()), len(g)) for ad, g in tt.dropna(subset=["firma"]).groupby("firma")}
+        r.olcu["ilk_ok"] = {"toplam": (int(ok.sum()), len(tt)), "firma": firma,
+                            "ort_test": tt["test_sayisi"].mean()}
+        oran = lambda a, n: f"{a}/{n} = %{_s(a / n * 100)}"
+        r.ekle("normal", f"İlk seferde OK {oran(int(ok.sum()), len(tt))}, ort. {_s(tt['test_sayisi'].mean(), 2)} "
+                         "test/kalıp. Tedarikçi: " + "; ".join(
+                             f"{ad} {oran(a, n)}" for ad, (a, n) in sorted(firma.items(), key=lambda x: -x[1][1])) + ".")
+        zayif = [f"{ad} {oran(a, n)}" for ad, (a, n) in firma.items() if n >= 3 and a / n < ILK_OK_DIKKAT]
+        if zayif:
+            r.ekle("dikkat", "İlk seferde OK oranı düşük tedarikçi: " + ", ".join(zayif) + ".")
     zor = d[d["test_sayisi"] >= YENI_KALIP_COK_TEST].sort_values("test_sayisi", ascending=False)
     if len(zor):
         r.ekle("normal", f"Zor devreye giren (≥{YENI_KALIP_COK_TEST} test): " + ", ".join(
@@ -487,7 +506,55 @@ def _donem_adi(ay):
     return AY[0][:3] + "–" + AY[ay - 1][:3] if ay > 1 else AY[0]
 
 
-def planlama_ajani(aylik, gunluk=None):
+def billet_durumu(billet, gunluk):
+    """Son sayım: toplam / pres bazında kg, alaşım-sınıf kırılımı ve gün karşılığı
+    (stok ÷ son 5 üretim gününün ort. biyet tüketimi, pres bazında)."""
+    if billet is None or billet.empty:
+        return None
+    son = billet["tarih"].max()
+    b = billet[billet["tarih"] == son]
+    cap = b.groupby("cap")["kg"].sum()
+    kirilim = (b.groupby(["cap", "alasim", "sinif"])["kg"].sum().reset_index()
+               .sort_values(["cap", "kg"], ascending=[True, False]))
+    gun = {}
+    if gunluk is not None and not gunluk.empty:
+        for pres in ('6"', '8"'):
+            g = gunluk[(gunluk["pres"] == pres) & (gunluk["hammadde"].fillna(0) > 0)].sort_values("tarih").tail(5)
+            if len(g) and cap.get(pres, 0) > 0:
+                gun[pres] = cap[pres] / g["hammadde"].mean()
+    ilk_k = b[b["alasim"].str.contains("6063") & b["sinif"].str.contains("1")].groupby("cap")["kg"].sum()
+    return {"tarih": son, "toplam": cap.sum(), "cap": cap.to_dict(), "kirilim": kirilim, "gun": gun,
+            "ilk_k_6063": ilk_k.to_dict()}
+
+
+def _billet_bulgulari(r, bd, bugun):
+    alti, sekiz = bd["cap"].get('6"', 0), bd["cap"].get('8"', 0)
+    yas = (bugun - bd["tarih"]).days
+    r.olcu["billet"] = bd
+    r.ek.append({"ad": "Billet stoğu (sabah sayımı)", "deger": f"{_s(bd['toplam'] / 1000, 1)} ton",
+                 "not": f'6" {_s(alti / 1000, 1)} t · 8" {_s(sekiz / 1000, 1)} t · {_gun(bd["tarih"])}'})
+    if yas > BILLET_BAYAT_GUN:
+        r.ekle("dikkat", f"Billet sayımı {yas} gündür girilmemiş (son {_gun(bd['tarih'])}).")
+    kir = "; ".join(f"{x.alasim} {x.sinif} ({x.cap}) {_s(x.kg)} kg" for x in bd["kirilim"].itertuples() if x.kg > 0)
+    gun = ", ".join(f"{p} ≈ {_s(g, 1)} gün" for p, g in bd["gun"].items())
+    kritik = bd["toplam"] < BILLET_MIN_TON * 1000 or any(g < BILLET_MIN_GUN for g in bd["gun"].values())
+    r.ekle("alarm" if kritik else "normal",
+           f"Billet stoğu {_s(bd['toplam'] / 1000, 1)} ton ({_gun(bd['tarih'])})"
+           + (f", yeter: {gun}" if gun else "") + f". Kırılım: {kir or '–'}.")
+    if bd["ilk_k_6063"].get('6"', 0) <= 0:
+        r.ekle("dikkat", '1. kalite 6063 billet 6" için stokta yok: 1.K isteyen siparişler basılamaz.')
+
+
+def planlama_ajani(aylik, gunluk=None, billet=None, bugun=None):
+    """Planlama + billet stoğu (Planlama / Satınalma masası)."""
+    r = _planlama(aylik, gunluk)
+    bd = billet_durumu(billet, gunluk)
+    if bd:
+        _billet_bulgulari(r, bd, pd.Timestamp(bugun or pd.Timestamp.now().normalize()).normalize())
+    return r
+
+
+def _planlama(aylik, gunluk=None):
     """Görev: ay içi gidişattan ay sonu tonaj tahmini, hedefle (yoksa önceki
     3 ay ortalamasıyla) farkı."""
     r = AjanRaporu("planlama", "Planlama", "Planlama Masası", "📅", "sayfa_pres_aylik.py",
@@ -788,7 +855,8 @@ def ik_ajani(norm, izin, yoklama, bugun, puantaj=None):
 
 # Ofisin ihtiyaç duyduğu raporlar (sayfa ve zamanlanmış özet bunları yükler)
 RAPORLAR = ["pres_rapor_gunluk", "fire", "kalip_kayitlari", "uretim_aylik", "enerji",
-            "tozboya_aylik", "tozboya_detay", "ik_norm", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip"]
+            "tozboya_aylik", "tozboya_detay", "ik_norm", "ik_izin", "ik_yoklama", "ik_puantaj", "yeni_kalip",
+            "billet"]
 
 
 def ofis(tablolar, bugun=None):
@@ -797,7 +865,8 @@ def ofis(tablolar, bugun=None):
     return [
         pres_ajani(tablolar.get("pres_rapor_gunluk"), bugun),
         fire_ajani(tablolar.get("fire"), bugun, tablolar.get("kalip_kayitlari")),
-        planlama_ajani(tablolar.get("uretim_aylik"), tablolar.get("pres_rapor_gunluk")),
+        planlama_ajani(tablolar.get("uretim_aylik"), tablolar.get("pres_rapor_gunluk"),
+                       tablolar.get("billet"), bugun),
         enerji_ajani(tablolar.get("enerji")),
         tozboya_ajani(tablolar.get("tozboya_aylik"), tablolar.get("tozboya_detay")),
         ik_ajani(tablolar.get("ik_norm"), tablolar.get("ik_izin"), tablolar.get("ik_yoklama"), bugun,
@@ -888,12 +957,13 @@ if __name__ == "__main__":
         senkron = f"{pd.Timestamp(en_son, unit='s', tz='UTC').tz_convert('Europe/Istanbul'):%d.%m.%Y %H:%M}"
     ekip = ofis(tablolar)
     t = tutanak.olustur(ekip, senkron=senkron)
-    print(tutanak.metin(t))
+    # Tek rapor: konsola Pres Master'ın müdür özeti; tutanak PDF'i arşiv için yazılır
+    import mudur
+    print(mudur.metin(t["mudur"], kisa=True))
     if len(sys.argv) > 1:
         from ortak import DURUM_RENK
         Path(sys.argv[1]).write_bytes(tutanak.pdf(t, DURUM_RENK))
-        print(f"\nPDF: {sys.argv[1]}")
-        import mudur
+        print(f"\nTutanak PDF (arşiv): {sys.argv[1]}")
         yol = Path(sys.argv[1]).with_name(f"mudur_raporu_{t['tarih']:%Y%m%d}.pdf")
         yol.write_bytes(mudur.pdf(t["mudur"], ekip, DURUM_RENK, senkron))
         print(f"Müdür raporu PDF: {yol}")

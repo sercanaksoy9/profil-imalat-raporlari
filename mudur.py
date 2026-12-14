@@ -95,7 +95,7 @@ ROLLER = {
         "odak": "Kalıp bazında fazla fire kg, ilk basış firesi, tedarikçi performansı, numune onayı.",
     },
     "mudur": {
-        "unvan": "Üretim Müdürü", "bolum": "Sanal Ofis yönetimi",
+        "unvan": "Pres Master (Üretim Müdürü)", "bolum": "Sanal Ofis yönetimi",
         "raporlar": "Bütün ajan raporları",
         "kpi": "Alarm/dikkat sayısı, açık aksiyon, finansal etki",
         "odak": "Bölümler arası ilişkiyi kur (ör. düşük tonaj → yüksek kWh/ton), en büyük 3–5 problemi seç.",
@@ -108,7 +108,11 @@ def prompt(kod):
     r = ROLLER[kod]
     if kod == "mudur":
         ekip = "\n".join(f"- {v['unvan']} ({v['bolum']}): {v['kpi']}" for k, v in ROLLER.items() if k != "mudur")
-        return f"""Sen ALBOND alüminyum ekstrüzyon fabrikasının Üretim Müdürü'sün (Sanal Ofis). Sana bağlı ajanlar:
+        return f"""Sen Pres Master'sın: ALBOND Profil İmalat'ın Üretim Müdürü (Sanal Ofis). Metalurji mühendisi,
+12 yıl ekstrüzyon tecrübesi (kalite, pres şefliği, fabrika müdürlüğü), B sınıfı İSG uzmanı. Samimi
+("hocam"), veriyle konuşursun; bahane kabul etmez, semptomu değil kök nedeni çözersin; İSG, hukuki
+risk ve müşteri kaybında tonun ciddileşir. Uzun hikâye anlatmaz, doğrudan aksiyona gidersin.
+Sana bağlı ajanlar:
 {ekip}
 
 Görevin: bütün ajan raporlarını oku, bölümler arası ilişkileri kur (aynı kök nedenden doğan
@@ -143,7 +147,7 @@ def _usd(v):
 
 def _fiyatla(miktar, anahtar, birim_ad):
     f = FIYAT.get(anahtar)
-    return f" → {_usd(miktar * f)}" if f else " (birim fiyat tanımlı değil: mudur.FIYAT)"
+    return f" → {_usd(miktar * f)}" if f else " (birim fiyat tanımlı değil)"
 
 
 def _kalip_fazla_fire(metin, ort):
@@ -312,6 +316,24 @@ KOK_NEDEN = [
       ["Zor profil karışımı", "Duruş"], ["kg/saat"], ["Kalıp bazında hız"],
       ["kg/saat düşüşünü pres bazında incele"], _sabit("Kayıp kapasite saati."),
       "Kalıp karışımı analizi", "Planlama ajanı aylık verim kıyası"),
+    K("planlama", r"Billet sayımı", "Billet sayımı girilmemiş",
+      ["Sabah sayımı Excel'e işlenmedi"], ["Sayımsız gün"], ["BİLLET TABLOSU günlük sayfa"],
+      ["Sabah sayımını 09:00'a kadar gir"], _sabit("Stok görünmezse billet kaynaklı duruş geç fark edilir."),
+      "Kantar/stok girişinden otomatik sayım", "Planlama ajanı sayım girilmezse 10:00'da uyarır", True),
+    K("planlama", r"Billet stoğu", "Billet stoğu kritik",
+      ["Sipariş/tedarik gecikmesi", "Tüketim planlanandan hızlı", "Alaşım/sınıf karışımı siparişe uymuyor"],
+      ["Stok ton (6\"/8\")", "Gün karşılığı", "Alaşım/sınıf kırılımı", "Açık billet siparişi"],
+      ["BİLLET TABLOSU (var)", "Açık billet siparişi ve termin (yok)"],
+      ["Billet siparişini hemen ver, en az 3 günlük (≈15 t) emniyet stoğu tanımla",
+       "Pres planını eldeki alaşıma göre sırala"],
+      _sabit("Billet biterse pres durur: duruş günü × günlük üretim tonu kadar kayıp."),
+      "Gün karşılığına göre otomatik sipariş önerisi", "Planlama ajanı stok 3 günün altına inince uyarır"),
+    K("planlama", r"1\. kalite 6063", "1. kalite 6063 billet yok",
+      ["Satınalma 1.K yerine 2.K/F25 almış", "Sipariş karışımı değişti"],
+      ["1.K 6063 stok kg", "1.K isteyen açık sipariş tonu"], ["Açık siparişlerde istenen kalite (yok)"],
+      ["1.K isteyen siparişleri listele, satınalmaya acil 1.K talebi aç"],
+      _sabit("1.K isteyen sipariş basılamaz; teslim riski."), "Siparişe göre billet kalite ihtiyacı",
+      "Planlama ajanı 1.K stoğunu günlük izler"),
     K("enerji", r"Şüpheli", "Enerji verisi şüpheli",
       ["Sayaç okuma hatası", "Üretim tonajı yanlış"], ["Sayaç değeri", "Ton"], ["Sayaç okumaları"],
       ["Sayaç okumalarını ve tonajı doğrula"], _sabit("Veri düzelmeden maliyet hesaplanamaz."),
@@ -374,6 +396,13 @@ KOK_NEDEN = [
       ["Yeni kalıpta yüksek fire için tedarikçiden garanti tashihi iste",
        "Revizyon adayı kalıbı kalıphaneye çek, revizyon/yeni kalıp kararı ver"], _f_teknik_fire,
       "Tedarikçi karnesinin otomatik çıkması", "Teknik Ofis ajanı kalıp karnesini haftalık günceller"),
+    K("teknik", r"seferde OK oranı düşük", "Tedarikçi ilk seferde OK oranı düşük",
+      ["Kalıp tasarım/yatak hesabı", "Tedarikçi kalite kontrolü zayıf", "Profil çizimi/tolerans belirsiz"],
+      ["İlk seferde OK %", "Test sayısı/kalıp", "Tedarikçi teslim günü"], ["Yeni Kalıp Raporu (var)"],
+      ["Düşük oranlı tedarikçiyle test sonuçlarını paylaş, kalıp başına test hedefi koy (≤1,3)",
+       "Yeni siparişleri ilk seferde OK oranı yüksek tedarikçiye kaydır"],
+      _sabit("Her ek test: pres saati + deneme firesi + teslim gecikmesi."), "Tedarikçi karnesi",
+      "Teknik Ofis ajanı aylık tedarikçi karnesi çıkarır"),
     K("teknik", r"Numune NOK|onayı bekleyen", "Numune onayı bekleyen kalıplar",
       ["Ölçü sapması", "Müşteri geri dönüşü gecikmesi"], ["Bekleme gün", "Test sayısı"],
       ["Numune ölçüm raporu"], ["NOK numune için düzeltme planı, bekleyen onayları müşteriyle kapat"],
@@ -473,7 +502,31 @@ def rapor(ekip, tarih=None):
     sayim = {d: sum(a.durum == d for a in ekip) for d in ("alarm", "dikkat", "normal")}
     return {"tarih": tarih, "sayim": sayim, "problemler": secilen,
             "diger": [g for g in problemler if g not in secilen], "veri": veri, "iliskiler": iliskiler,
-            "plan": plan}
+            "plan": plan, "billet": b["planlama"].olcu.get("billet"), "ilk_ok": b["teknik"].olcu.get("ilk_ok")}
+
+
+SOZLER = ["Ölçemediğin şeyi yönetemezsin.", "Hata yapmak suç değil, saklamak suç.",
+          "Standart yoksa iyileştirme de yoktur.", "Güven kontrole mani değildir!",
+          "Sahada olmayan yönetici, rapordaki rakama inanır.",
+          "Bugün evine dünden farklı bir kazanımla gitmediysen, günün boşa geçmiştir."]
+
+
+def pres_master_yorumu(r):
+    """Pres Master'ın 2–3 cümlelik moderatör yorumu (kural tabanlı)."""
+    if not r["problemler"]:
+        return "Hocam bugün bütün bölümler normal. Ritmi bozmayalım; " + SOZLER[5]
+    g, p = r["problemler"][0], r["plan"][0]
+    cumle = [f"Hocam bugünün en kritik konusu {g['kural']['baslik'].lower()} ({g['ajan'].oda}): {g['finans']}"]
+    if r["iliskiler"]:
+        cumle.append(r["iliskiler"][0])
+    cumle.append(f"Öncelik: {p['is'].rstrip('.')}; {p['sorumlu']}, {p['termin']:%d.%m}.")
+    if r["veri"]:
+        soz = SOZLER[0]
+    elif any("fire" in x["kural"]["baslik"].lower() for x in r["problemler"]):
+        soz = SOZLER[1]
+    else:
+        soz = SOZLER[r["tarih"].dayofyear % len(SOZLER)]
+    return " ".join(c if c.endswith(".") else c + "." for c in cumle) + f" {soz}"
 
 
 def tutanak_is_gunu(t, n):
@@ -488,10 +541,32 @@ def tutanak_is_gunu(t, n):
 ISARET = {"alarm": "🔴", "dikkat": "🟡"}
 
 
+def takip_satirlari(r):
+    """Billet stoğu ve kalıp ilk seferde OK özetleri (16:00 Üretim Masası'ndan taşındı)."""
+    s = []
+    bd = r.get("billet")
+    if bd:
+        gun = ", ".join(f"{p} ≈ {_s(g, 1)} gün" for p, g in bd["gun"].items())
+        alti, sekiz = bd["cap"].get('6"', 0) / 1000, bd["cap"].get('8"', 0) / 1000
+        s.append(f'Billet stoğu {_s(bd["toplam"] / 1000, 1)} t (6" {_s(alti, 1)} t, 8" {_s(sekiz, 1)} t; '
+                 f'{bd["tarih"]:%d.%m})'
+                 + (f", yeter: {gun}" if gun else ""))
+    else:
+        s.append("Billet stoğu: veri yok (BİLLET TABLOSU senkronda bulunamadı)")
+    io = r.get("ilk_ok")
+    if io:
+        a, n = io["toplam"]
+        s.append(f"Kalıp ilk seferde OK {a}/{n} = %{_s(a / n * 100)}; " + ", ".join(
+            f"{ad} %{_s(x / m * 100)}" for ad, (x, m) in sorted(io["firma"].items(), key=lambda z: -z[1][1])))
+    return s
+
+
 def metin(r, kisa=False):
     """Markdown müdür raporu. kisa=True: mesaj için (problem + kök neden + çözüm + etki)."""
-    s = [f"**Müdür özet raporu · {r['tarih']:%d.%m.%Y}** · {r['sayim']['alarm']} alarm, "
-         f"{r['sayim']['dikkat']} dikkat, {r['sayim']['normal']} normal"]
+    s = [f"**Pres Master · Müdür özet raporu · {r['tarih']:%d.%m.%Y}** · {r['sayim']['alarm']} alarm, "
+         f"{r['sayim']['dikkat']} dikkat, {r['sayim']['normal']} normal",
+         "", f"_Pres Master:_ {pres_master_yorumu(r)}"]
+    s += [f"• {x}" for x in takip_satirlari(r)]
     if r["iliskiler"]:
         s += ["", "_Bölümler arası tespit:_"] + [f"• {x}" for x in r["iliskiler"]]
     for i, g in enumerate(r["problemler"], 1):
@@ -575,7 +650,7 @@ def _pdf(r, ekip, renk, senkron, sade):
     # Başlık şeridi
     bas = Table([[P("ALBOND · PROFİL İMALAT · SANAL OFİS", "k"),
                   P(f"{r['tarih']:%d.%m.%Y}" + (f" · son veri {senkron}" if senkron else ""), "k")],
-                 [P("Müdür Özet Raporu", "b"), ""]], colWidths=[G * 0.62, G * 0.38])
+                 [P("Pres Master · Müdür Özet Raporu", "b"), ""]], colWidths=[G * 0.62, G * 0.38])
     bas.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(KABUK)),
                              ("SPAN", (0, 1), (1, 1)), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
                              ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
@@ -601,6 +676,38 @@ def _pdf(r, ekip, renk, senkron, sade):
                              ("LEFTPADDING", (3, 0), (3, 0), 8)]))
     h.append(say)
 
+    # Pres Master yorumu
+    pm = Table([[Paragraph("<b>Pres Master:</b> <i>" + x(pres_master_yorumu(r)) + "</i>", st["p"])]],
+               colWidths=[G])
+    pm.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef4fc")),
+                            ("LINEBEFORE", (0, 0), (0, -1), 3, colors.HexColor(KABUK)),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 6),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+    h += [Spacer(1, 3 * mm), pm]
+
+    # Billet ve kalıp takibi (eski 16:00 Üretim Masası içeriği)
+    tk = []
+    bd = r.get("billet")
+    if bd:
+        gun = ", ".join(f"{p_} ≈ {_s(g_, 1)} gün" for p_, g_ in bd["gun"].items()) or "–"
+        kir = ", ".join(f"{k_.alasim} {k_.sinif} ({k_.cap}) {_s(k_.kg)} kg"
+                        for k_ in bd["kirilim"].itertuples() if k_.kg > 0)
+        tk.append(("Billet stoğu", f"{_s(bd['toplam'] / 1000, 1)} t · sayım {bd['tarih']:%d.%m} · yeter: {gun}"))
+        tk.append(("Alaşım / sınıf", kir or "–"))
+    else:
+        tk.append(("Billet stoğu", "Veri yok: BİLLET TABLOSU senkron klasöründe bulunamadı."))
+    ilk_ok = r.get("ilk_ok")
+    if ilk_ok:
+        a_, n_ = ilk_ok["toplam"]
+        tk.append(("Kalıp ilk seferde OK", f"{a_}/{n_} = %{_s(a_ / n_ * 100)} · ort. {_s(ilk_ok['ort_test'], 2)} test/kalıp · "
+                   + ", ".join(f"{ad} {xx}/{mm} (%{_s(xx / mm * 100)})"
+                               for ad, (xx, mm) in sorted(ilk_ok["firma"].items(), key=lambda z: -z[1][1]))))
+    h.append(P("Billet ve kalıp takibi", "h"))
+    tt_ = Table([[P(a_, "pb"), P(b_)] for a_, b_ in tk], colWidths=[34 * mm, G - 34 * mm])
+    tt_.setStyle(TableStyle(ince + [("BACKGROUND", (0, 0), (0, -1), colors.HexColor(ZEMIN)),
+                                    ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor(CIZGI))]))
+    h.append(tt_)
+
     # Bölüm durumu
     h.append(P("Bölüm durumu", "h"))
     tb = [[P("Bölüm", "pb"), P("Durum", "pb"), P("Gösterge", "pb"), P("Değer", "pb"), P("Kıyas", "pb")]]
@@ -625,8 +732,7 @@ def _pdf(r, ekip, renk, senkron, sade):
                                                                 if len(g["bulgular"]) > 1 else "")),
                ("Kök neden", "; ".join(k["kok"][:2 if sade else 3])),
                ("Çözüm", "; ".join(k["cozum"][:1 if sade else 2])),
-               ("Finansal etki", g["finans"].replace(" (birim fiyat tanımlı değil: mudur.FIYAT)",
-                                                     " (birim fiyat tanımlı değil)"))]
+               ("Finansal etki", g["finans"])]
         if not sade:
             sat.insert(2, ("Ölçüm / veri", ", ".join(k["degisken"][:3]) + " · veri: " + ", ".join(k["veri"])))
             sat.append(("Otomasyon / agent", f"{k['otomasyon']} · {k['agent']}"))
@@ -666,7 +772,7 @@ def _pdf(r, ekip, renk, senkron, sade):
 
     tampon = io.BytesIO()
     doc = SimpleDocTemplate(tampon, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=12 * mm,
-                            bottomMargin=14 * mm, title=f"Müdür Özet Raporu {r['tarih']:%d.%m.%Y}",
+                            bottomMargin=14 * mm, title=f"Pres Master Müdür Özet Raporu {r['tarih']:%d.%m.%Y}",
                             author="Sanal Ofis")
     doc.build(h, onFirstPage=alt, onLaterPages=alt)
     return tampon.getvalue(), doc.page

@@ -225,7 +225,7 @@ with st.container(border=True, key="mudur_raporu"):
     sag.download_button("📄 Müdür raporu (PDF, 2 sayfa)", data=_mudur_pdf(tt_metin, mr, ekip),
                         file_name=f"mudur_raporu_{mr['tarih']:%Y%m%d}.pdf", mime="application/pdf",
                         width="stretch")
-    st.caption("Bütün ajan raporları okunup en etkili problemler seçildi. Kural tabanlı; ek maliyet yok.")
+    st.caption("Bütün ajan raporları okunup en etkili problemler seçildi. Pres Master (Üretim Müdürü) · kural tabanlı, ek maliyet yok.")
     for il in mr["iliskiler"]:
         st.markdown(f'<div style="border-left:4px solid {YAZI};padding:4px 10px;margin:4px 0">{e(il)}</div>',
                     unsafe_allow_html=True)
