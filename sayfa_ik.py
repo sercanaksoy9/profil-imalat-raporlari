@@ -247,7 +247,7 @@ def gelmeme_kayitlari(gunler):
 def puantaj_sekmesi(pv):
     if pv is None or pv[0].empty:
         yok_mesaji("PROFİL İMALAT PUANTAJ KONTROL")
-        st.caption("Bulut panosunda puantaj, fabrikadaki senkron (12:00 / 18:45) dosyayı ilk kez "
+        st.caption("Bulut panosunda puantaj, fabrikadaki senkron (12:00 / 18:00) dosyayı ilk kez "
                    "gönderdikten sonra görünür.")
         return
     t, ad_, degisme, mod = pv
