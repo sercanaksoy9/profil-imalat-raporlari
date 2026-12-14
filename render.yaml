@@ -4,7 +4,8 @@ services:
   - type: web
     name: albond-rapor
     runtime: python
-    plan: starter            # 7 $/ay, uyumaz. "free" uyur (ilk açılış ~1 dk)
+    plan: free               # ücretsiz (ek maliyet yok); 15 dk boşta uyur, ilk açılış ~1 dk.
+                             # Uyumasın istenirse "starter" (7 $/ay) yazılır.
     region: frankfurt
     branch: main
     autoDeploy: true         # senkron repoya her gönderdiğinde site güncellenir
