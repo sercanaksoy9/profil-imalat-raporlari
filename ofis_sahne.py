@@ -28,7 +28,7 @@ def veri(ekip):
             "bulgular": [{"durum": b.durum, "metin": b.metin} for b in a.bulgular],
             "ek": a.ek, "yillik": a.yillik,
         } for a in ekip],
-        "mudur": {"gorev": "Akşam özeti (18:30)", "gorev_sonuc": ajanlar.mudur_sonucu(ekip)},
+        "mudur": {"gorev": "Akşam özeti (19:00)", "gorev_sonuc": ajanlar.mudur_sonucu(ekip)},
         "cayci": {"gorev": "Ekibi motive etmek: çay servisi, olumlu gelişmeleri duyurmak",
                   "sozler": ajanlar.cayci_sozleri(ekip)},
     }
