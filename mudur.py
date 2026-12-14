@@ -172,9 +172,12 @@ def _delta(metin):
 # --------------------------------------------------------------------- finansal etki
 def _f_pres_fire(bulgular, b):
     o = b["pres"].olcu
-    if not o.get("ham_kg") or o.get("fire_ort") is None:
+    if o.get("fire_fazla_kg") is not None and o["fire_fazla_kg"] > 0:
+        fazla = o["fire_fazla_kg"]                      # pres bazında (alarmlı presler dahil)
+    elif not o.get("ham_kg") or o.get("fire_ort") is None:
         return "Kayıt eksik; fire kg hesaplanamadı."
-    fazla = o["ham_kg"] * max(o["fire"] - o["fire_ort"], 0)
+    else:
+        fazla = o["ham_kg"] * max(o["fire"] - o["fire_ort"], 0)
     return f"Son günde ortalamanın üstünde {_s(fazla)} kg fire" + _fiyatla(fazla, "fire_usd_kg", "kg")
 
 
@@ -484,8 +487,9 @@ def rapor(ekip, tarih=None):
     # önce her bölümden en önemli problem, kalan yerler sıradakilerle
     ilk, gorulen = [], set()
     for g in problemler:
-        if g["ajan"].kod not in gorulen:
-            gorulen.add(g["ajan"].kod)
+        anah = (g["ajan"].kod, "billet" in g["kural"]["baslik"].lower())   # billet ayrı konu
+        if anah not in gorulen:
+            gorulen.add(anah)
             ilk.append(g)
     secilen = sorted(ilk, key=anahtar)[:MAX_PROBLEM]
     secilen += [g for g in problemler if g not in secilen][:MAX_PROBLEM - len(secilen)]
