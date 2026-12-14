@@ -51,7 +51,7 @@ AKSIYON = [
     ("teknik", r"sorunlu kalıp daha", "Kalan sorunlu kalıpları haftalık kalıphane toplantısında gözden geçir", 5),
     ("teknik", r"fire", "Yüksek fireli kalıpta biyet boyu, kalıp sıcaklığı ve çıkış hızını kontrol et", 2),
 ]
-TOPLANTI_SAATI = "18:30"
+TOPLANTI_SAATI = "19:00"
 
 
 def _is_gunu_sonra(gun, n):

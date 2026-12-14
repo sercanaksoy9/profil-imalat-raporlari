@@ -202,7 +202,7 @@ with st.container(key="ofis_kat"):
                     toplanti_odasi(ekip)
 
 
-# Günlük değerlendirme toplantısı tutanağı (akşam 18:30 özetiyle aynı içerik)
+# Günlük değerlendirme toplantısı tutanağı (akşam 19:00 özetiyle aynı içerik)
 @st.cache_data(show_spinner=False)
 def _tutanak_pdf(anahtar, _t):
     return tutanak.pdf(_t, DURUM_RENK)
@@ -267,7 +267,7 @@ with st.container(border=True, key="tutanak"):
     with st.expander("Tutanağın tamamı"):
         st.markdown(tt_metin.replace("\n", "  \n"))
 
-# Toplantı sonucu: akşam özeti şablonu (zamanlanmış 18:30 görevinin gönderdiği sonuç)
+# Toplantı sonucu: akşam özeti şablonu (zamanlanmış 19:00 görevinin gönderdiği sonuç)
 ts = tt["sonuc"]
 with st.container(border=True, key="toplanti_sonucu"):
     st.markdown(f"#### ✅ Toplantı sonucu · {tt['tarih']:%d.%m.%Y}")
@@ -280,4 +280,4 @@ with st.container(border=True, key="toplanti_sonucu"):
             + (f'<br><span style="color:#6b7585">Sapma: {e(b["sapma"])}</span>' if b["sapma"] else "")
             + "</li>" for b in ts["bolum"]) + "</ul>", unsafe_allow_html=True)
     st.caption(f"Bir sonraki toplantı: {ts['sonraki']} · Son veri güncellemesi: {ts['senkron']} · "
-               "Bu sonuç her akşam 18:30'da tutanakla birlikte gönderilir.")
+               "Bu sonuç her akşam 19:00'da Pres Master raporuyla birlikte hazırlanır.")

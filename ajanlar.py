@@ -162,10 +162,10 @@ def _pres_toplam(d):
 
 # --------------------------------------------------------------------- agentlar
 def pres_ajani(gunluk, bugun):
-    """Görev: her gün 18:00 senkronundan sonra son günün özeti. Fire %22'yi
+    """Görev: her gün 18:45 senkronundan sonra son günün özeti. Fire %22'yi
     geçerse alarm, bir pres 2 gün kayıtsız kalırsa uyarı."""
     r = AjanRaporu("pres", "Pres Şefi", "Pres Holü", "👷", "sayfa_pres_uretim.py",
-                   kpi_ad="Son gün fire", gorev="Günlük pres özeti (18:00)")
+                   kpi_ad="Son gün fire", gorev="Günlük pres özeti (18:45)")
     if gunluk is None or gunluk.empty:
         return r
     d = gunluk[gunluk["hammadde"].fillna(0) > 0]
