@@ -68,7 +68,7 @@
   "ik_yoklama": {
    "kaynak": "PROFİL YOKLAMA.xlsx",
    "degisme": 1795783979,
-   "kayit": 1612
+   "kayit": 1573
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
@@ -86,5 +86,5 @@
    "kayit": 558
   }
  },
- "olusturma": "2026-12-14T18:23:06"
+ "olusturma": "2026-12-15T00:24:07"
 }
