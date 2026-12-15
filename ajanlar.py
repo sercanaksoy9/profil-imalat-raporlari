@@ -184,6 +184,7 @@ def pres_ajani(gunluk, bugun):
     r.gorev_sonuc = (f"{_gun(son)[:5]}: {_s(gun['test'] / 1000, 1)} ton testere, fire {_yuzde(gun['fire'])}, "
                      f"{_s(gun['kg_saat'])} kg/saat")
 
+    r.olcu["fire_fazla_kg"] = 0.0
     for pres, p in d.groupby("pres"):
         p_son = p["tarih"].max()
         g = _pres_toplam(p[p["tarih"] == p_son])
@@ -193,6 +194,8 @@ def pres_ajani(gunluk, bugun):
         if yas >= PRES_BAYAT_GUN:
             r.ekle("dikkat", f'{pres} pres {yas} iş günüdür kayıtsız (son kayıt {_gun(p_son)}).')
             continue
+        if g["fire"] is not None and o["fire"] is not None and g["ham"]:
+            r.olcu["fire_fazla_kg"] += g["ham"] * max(g["fire"] - o["fire"], 0)   # pres bazında ortalama üstü fire
         if g["fire"] is not None and g["fire"] > PRES_FIRE_UST:
             r.ekle("alarm", f'{pres} fire {_yuzde(g["fire"])} ({_gun(p_son)}): %{_s(PRES_FIRE_UST * 100)} '
                             f'sınırının üstünde, 30 gün ort. {_yuzde(o["fire"])}.')
@@ -522,7 +525,7 @@ def billet_durumu(billet, gunluk):
             g = gunluk[(gunluk["pres"] == pres) & (gunluk["hammadde"].fillna(0) > 0)].sort_values("tarih").tail(5)
             if len(g) and cap.get(pres, 0) > 0:
                 gun[pres] = cap[pres] / g["hammadde"].mean()
-    ilk_k = b[b["alasim"].str.contains("6063") & b["sinif"].str.contains("1")].groupby("cap")["kg"].sum()
+    ilk_k = b[b["alasim"].str.contains("6063") & b["sinif"].str.contains(r"^1(?!.*F25)", regex=True)].groupby("cap")["kg"].sum()
     return {"tarih": son, "toplam": cap.sum(), "cap": cap.to_dict(), "kirilim": kirilim, "gun": gun,
             "ilk_k_6063": ilk_k.to_dict()}
 
