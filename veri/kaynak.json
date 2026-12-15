@@ -32,17 +32,17 @@
   },
   "tozboya_detay": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1796623351,
-   "kayit": 563
+   "degisme": 1797253531,
+   "kayit": 566
   },
   "tozboya_hurda_boya": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1796623351,
+   "degisme": 1797253531,
    "kayit": 11
   },
   "tozboya_kimyasal": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1796623351,
+   "degisme": 1797253531,
    "kayit": 58
   },
   "kalip_kayitlari": {
@@ -72,19 +72,19 @@
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
-   "degisme": 1796978987,
-   "kayit": 319
+   "degisme": 1797230556,
+   "kayit": 332
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
-   "degisme": 1796884246,
-   "kayit": 74
+   "degisme": 1797244462,
+   "kayit": 97
   },
   "billet": {
    "kaynak": "BİLLET TABLOSU.xlsx",
-   "degisme": 1796975886,
-   "kayit": 558
+   "degisme": 1797312017,
+   "kayit": 552
   }
  },
- "olusturma": "2026-12-15T00:24:07"
+ "olusturma": "2026-12-15T12:00:07"
 }
