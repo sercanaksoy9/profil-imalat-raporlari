@@ -232,6 +232,37 @@ else:
 # ---------------------------------------------------------------------
 # Dönemde çalışan tüm kalıplar (satıra tıklayınca kalıp açılır)
 # ---------------------------------------------------------------------
+if secili is not None:
+    # Kalıp seçiliyse bu alan o kalıbın günlük toplamlarını gösterir
+    gt = o[o["kalip"] == secili]
+    gn = gt.groupby("gun").agg(
+        pres=("pres", lambda s: " · ".join(sorted(s.dropna().unique()))),
+        net=("net_kg", "sum"), brut=("brut_kg", "sum"), sure=("sure_dk", "sum"),
+        biyet=("biyet_adet", "sum"), baski=("tarih", "size"),
+        musteri=("musteri", lambda s: s.dropna().mode().iat[0] if s.notna().any() else "")).reset_index()
+    if "siparis_boyu" in gt:
+        gn["siparis"] = gn["gun"].map(gt.groupby("gun")["siparis_boyu"].agg(
+            lambda s: " / ".join(f"{v:g}" for v in sorted(s.dropna().unique()))))
+    ag = gt.assign(_a=gt["biyet_adet"].where(gt["piston"].notna(), 0))
+    ag["_p"] = ag["piston"].fillna(0) * ag["_a"]
+    ag = ag.groupby("gun")[["_p", "_a"]].sum()
+    gn["hiz"] = gn["gun"].map((ag["_p"] / ag["_a"]).where(ag["_a"] > 0))
+    gn = gn.sort_values("gun", ascending=False)
+    st.subheader(f"Kalıp {secili} · günlük üretim toplamları ({len(gn)} gün)")
+    st.caption("Seçili kalıbın her baskı günü için toplamlar. Kalıp seçimini kaldırınca tüm kalıpların listesi döner.")
+    cik = pd.DataFrame({
+        "Tarih": gn["gun"].dt.strftime("%d.%m.%Y"), "Pres": gn["pres"], "Müşteri": gn["musteri"],
+        "Net (kg)": gn["net"].round(0),
+        "Fire %": ((gn["brut"] - gn["net"]) / gn["brut"] * 100).where(gn["brut"] > 0).round(1),
+        "kg/saat": (gn["net"] / (gn["sure"] / 60)).where(gn["sure"] > 0).round(0),
+        "Baskı hızı (mm/s)": gn["hiz"].round(1), "Biyet": gn["biyet"], "Baskı sayısı": gn["baski"]})
+    if "siparis_boyu" in gt:
+        cik["Sipariş boyu (mm)"] = gn["siparis"]
+    st.dataframe(cik, hide_index=True, use_container_width=True)
+    if "siparis_boyu" not in gt:
+        st.caption("Kaynak Excel'de sipariş boyu sütunu bulunamadı, bu yüzden tabloda yok.")
+    st.stop()
+
 st.subheader(f"Dönemde çalışan kalıplar ({len(liste)})")
 st.caption("Bir satıra tıklayınca o kalıbın raporu açılır. Sütun başlığına tıklayarak sıralayabilirsiniz.")
 st.dataframe(pd.DataFrame({
