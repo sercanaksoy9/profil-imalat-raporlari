@@ -2,17 +2,17 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797369796,
+   "degisme": 1797420037,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797369796,
-   "kayit": 216
+   "degisme": 1797420037,
+   "kayit": 217
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1797406026,
+   "degisme": 1797419995,
    "kayit": 214
   },
   "uretim_aylik": {
@@ -72,19 +72,19 @@
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
-   "degisme": 1797369822,
-   "kayit": 332
+   "degisme": 1797420196,
+   "kayit": 632
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
-   "degisme": 1797369812,
-   "kayit": 97
+   "degisme": 1797404111,
+   "kayit": 100
   },
   "billet": {
    "kaynak": "BİLLET TABLOSU.xlsx",
-   "degisme": 1797369803,
-   "kayit": 552
+   "degisme": 1797339463,
+   "kayit": 549
   }
  },
- "olusturma": "2026-12-16T12:00:21"
+ "olusturma": "2026-12-16T18:45:09"
 }
