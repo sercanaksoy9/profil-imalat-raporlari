@@ -2,89 +2,89 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797330915,
+   "degisme": 1797369796,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797330915,
+   "degisme": 1797369796,
    "kayit": 216
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1797329260,
-   "kayit": 213
+   "degisme": 1797406026,
+   "kayit": 214
   },
   "uretim_aylik": {
    "kaynak": "ALBOND PRES ÜRETİMLER AYLIK 2023-2026.xls",
-   "degisme": 1797002462,
+   "degisme": 1797369846,
    "kayit": 330
   },
   "enerji": {
    "kaynak": "ENERJİ SARFİYATLAR 2026_Rev.xlsx",
-   "degisme": 1796982580,
+   "degisme": 1797369842,
    "kayit": 11
   },
   "tozboya_aylik": {
    "kaynak": "ALBOND TOZ BOYA ÜRETİMERİ AYLIK 2025-2026.xls",
-   "degisme": 1796287563,
+   "degisme": 1797369849,
    "kayit": 94
   },
   "tozboya_detay": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1797253531,
+   "degisme": 1797369808,
    "kayit": 566
   },
   "tozboya_hurda_boya": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1797253531,
+   "degisme": 1797369808,
    "kayit": 11
   },
   "tozboya_kimyasal": {
    "kaynak": "2026 TOZ BOYA YILLIK ÜRETİM RAPORU.xlsx",
-   "degisme": 1797253531,
+   "degisme": 1797369808,
    "kayit": 58
   },
   "kalip_kayitlari": {
    "kaynak": "ALBOND_DASHBOARD_GUNCEL.xlsx",
-   "degisme": 1797344340,
+   "degisme": 1797369833,
    "kayit": 13272
   },
   "ik_norm": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1796710623,
+   "degisme": 1797369829,
    "kayit": 18
   },
   "ik_kadro": {
    "kaynak": "GÜNCEL NORM KADRO 2026.xlsx",
-   "degisme": 1796710623,
+   "degisme": 1797369829,
    "kayit": 45
   },
   "ik_izin": {
    "kaynak": "YILLIK İZİN MEVCUT.xlsx",
-   "degisme": 1795525620,
+   "degisme": 1797369826,
    "kayit": 17
   },
   "ik_yoklama": {
    "kaynak": "PROFİL YOKLAMA.xlsx",
-   "degisme": 1795783979,
+   "degisme": 1797369816,
    "kayit": 1573
   },
   "ik_puantaj": {
    "kaynak": "ALBOND PROFİL İMALAT PUANTAJ KONTROL.xlsx",
-   "degisme": 1797230556,
+   "degisme": 1797369822,
    "kayit": 332
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
-   "degisme": 1797244462,
+   "degisme": 1797369812,
    "kayit": 97
   },
   "billet": {
    "kaynak": "BİLLET TABLOSU.xlsx",
-   "degisme": 1797312017,
+   "degisme": 1797369803,
    "kayit": 552
   }
  },
- "olusturma": "2026-12-15T18:45:08"
+ "olusturma": "2026-12-16T12:00:21"
 }
