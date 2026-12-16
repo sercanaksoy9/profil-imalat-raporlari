@@ -135,8 +135,8 @@ if secili is not None:
         net=("net_kg", "sum"), brut=("brut_kg", "sum"), sure=("sure_dk", "sum"),
         biyet=("biyet_adet", "sum"), baski=("tarih", "size"),
         musteri=("musteri", lambda s: s.dropna().mode().iat[0] if s.notna().any() else "")).reset_index()
-    if "siparis_boyu" in gt:
-        gn["siparis"] = gn["gun"].map(gt.groupby("gun")["siparis_boyu"].agg(
+    if "profil_boyu" in gt:
+        gn["profil"] = gn["gun"].map(gt.groupby("gun")["profil_boyu"].agg(
             lambda s: " / ".join(f"{v:g}" for v in sorted(s.dropna().unique()))))
     gn["biyet_boy"] = gn["gun"].map(gt.groupby("gun")["biyet_boyu"].agg(
         lambda s: " / ".join(f"{v:g}" for v in sorted(s.dropna().unique()))))
@@ -156,11 +156,11 @@ if secili is not None:
         "kg/saat": (gn["net"] / (gn["sure"] / 60)).where(gn["sure"] > 0).round(0),
         "Baskı hızı (mm/s)": gn["hiz"].round(1), "Biyet": gn["biyet"], "Biyet boyu (mm)": gn["biyet_boy"],
         "Net metre (m)": gn["metre"].round(0), "Baskı sayısı": gn["baski"]})
-    if "siparis_boyu" in gt:
-        cik["Sipariş boyu (mm)"] = gn["siparis"]
+    if "profil_boyu" in gt:
+        cik["Profil boyu"] = gn["profil"]
     st.dataframe(cik, hide_index=True, use_container_width=True)
-    if "siparis_boyu" not in gt:
-        st.caption("Kaynak Excel'de sipariş boyu sütunu bulunamadı, bu yüzden tabloda yok.")
+    if "profil_boyu" not in gt:
+        st.caption("Kaynakta profil boyu sütunu bulunamadı (veri bir sonraki senkronda gelir).")
     st.divider()
 
     musteri = ", ".join(t["musteri"].dropna().value_counts().index[:3])

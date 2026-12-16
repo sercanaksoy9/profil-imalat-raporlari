@@ -130,11 +130,13 @@ def pres_kayitlari(yol):
         "Yüzey": "yuzey", "Duruş Tipi": "durus_tipi", "Sütun1": "musteri",
         "Açıklama": "aciklama",
     }
-    # Sipariş boyu sütunu varsa (adında 'sipariş' ve 'boy' geçen) ayrıca alınır
-    sip = next((c for c in ham.columns if isinstance(c, str)
-                and "SİPARİŞ" in c.upper().replace("I", "İ") and "BOY" in c.upper()), None)
+    # Profil boyu sütunu ('Profil Boy', 'Profil Boyu', 'Sipariş Boyu'...): adı normalize edilip aranır
+    def _ad(c):
+        return str(c).upper().replace("İ", "I").replace("Ş", "S").strip()
+    sip = next((c for c in ham.columns if "BOY" in _ad(c) and "BIYET" not in _ad(c)
+                and ("PROFIL" in _ad(c) or "SIPARIS" in _ad(c))), None)
     if sip:
-        sutun = {**sutun, sip: "siparis_boyu"}
+        sutun = {**sutun, sip: "profil_boyu"}
     d = ham.rename(columns=sutun)
     d = d[[c for c in sutun.values() if c in d.columns]].copy()
     d["durus_dk"] = _dakika(ham["Duruş Süresi"]) if "Duruş Süresi" in ham else 0.0
@@ -142,7 +144,7 @@ def pres_kayitlari(yol):
     d = d[d["tarih"].notna() & d["pres"].notna()]
     d["pres"] = d["pres"].map(PRES_ADI).fillna(d["pres"].astype(str))
     for k in ("piston", "kalip_sic", "biyet_sic", "biyet_boyu", "biyet_adet",
-              "brut_kg", "gramaj", "net_kg", "sure_dk", "kalip", "vardiya", "siparis_boyu"):
+              "brut_kg", "gramaj", "net_kg", "sure_dk", "kalip", "vardiya", "profil_boyu"):
         if k in d:
             d[k] = pd.to_numeric(d[k], errors="coerce")
     for k in ("brut_kg", "net_kg", "sure_dk", "biyet_adet", "durus_dk"):
