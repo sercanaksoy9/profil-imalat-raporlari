@@ -59,7 +59,7 @@ ROLLER = {
         "odak": "Kalıp, biyet boyu ve sıcaklığı, çıkış hızı, duruş kalemleri; vardiya kaydının eksiksizliği.",
     },
     "fire": {
-        "unvan": "Kalite / Fire Sorumlusu", "bolum": "Kalite Ofisi",
+        "unvan": "Kalite Sorumlusu", "bolum": "Kalite",
         "raporlar": "Günlük fire listesi (pres, pres sonrası hurda/iade/stok, fabrika araiş), kalıp kayıtları",
         "kpi": "Toplam fire %, pres sonrası fire %, fireyi en çok artıran kalıplar",
         "odak": "Fire kırılımı, kalıp bazında fazla fire kg, tartım ve veri girişi disiplini.",
@@ -89,7 +89,7 @@ ROLLER = {
         "odak": "İş Kanunu 25/II-g sınırı, birim bazında devamsızlık, puantaj giriş gecikmesi, kritik açık kadro.",
     },
     "teknik": {
-        "unvan": "Teknik Ofis Şefi", "bolum": "Teknik Ofis / Kalıphane",
+        "unvan": "Teknik Ofis / Kalıphane Şefi", "bolum": "Teknik Ofis / Kalıphane",
         "raporlar": "Kalıp kayıtları (son 90 gün), Yeni Kalıp Raporu",
         "kpi": "Sorunlu kalıp sayısı, kalıp fire %, tashih/revizyon adayı, termini geçen yeni kalıp",
         "odak": "Kalıp bazında fazla fire kg, ilk basış firesi, tedarikçi performansı, numune onayı.",

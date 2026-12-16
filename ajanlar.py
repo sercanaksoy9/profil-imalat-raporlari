@@ -360,7 +360,7 @@ def _yeni_kalip_bulgulari(r, d, bugun):
 def teknik_ajani(baskilar, yeni_kalip=None, bugun=None):
     """Görev: kalıphane değerlendirmesi. Yüksek fireli ve hızı düşen kalıpları sıralar,
     tashih (kusur notu tekrarı) ve revizyon (iki dönemdir yüksek fire) adaylarını çıkarır."""
-    r = AjanRaporu("teknik", "Teknik Ofis Şefi", "Teknik Ofis", "📐", "sayfa_kalip.py",
+    r = AjanRaporu("teknik", "Teknik Ofis / Kalıphane Şefi", "Teknik Ofis / Kalıphane", "📐", "sayfa_kalip.py",
                    kpi_ad=f"Sorunlu kalıp (son {TEKNIK_GUN} gün)",
                    gorev="Kalıphane + yeni kalıp değerlendirmesi")
     bugun = pd.Timestamp(bugun or pd.Timestamp.now(tz="Europe/Istanbul").date()).normalize()
@@ -419,7 +419,7 @@ def teknik_ajani(baskilar, yeni_kalip=None, bugun=None):
 def fire_ajani(fire, bugun, baskilar=None):
     """Görev: hurda/iade girilmemişse "veri eksik" der; fireyi en çok artıran
     ilk 3 kalıbı listeler."""
-    r = AjanRaporu("fire", "Kalite / Fire", "Kalite Ofisi", "🔍", "sayfa_fire.py",
+    r = AjanRaporu("fire", "Kalite Sorumlusu", "Kalite", "🔍", "sayfa_fire.py",
                    kpi_ad="Son gün toplam fire", gorev="Veri kontrolü + kalıp fire sıralaması")
     if fire is None or fire.empty:
         return r
