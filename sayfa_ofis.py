@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 import ajanlar
+import ofis_kartlar
 import ofis_sahne
 import mudur
 import tutanak
@@ -188,6 +189,9 @@ st.markdown(
 # Canlı ofis: yürüyen agentlar (alarmdaki toplantı odasına gider); karaktere tıklayınca ayrıntı
 ofis_sahne.ciz(ekip)
 
+
+st.markdown("#### Ajan kartları")
+ofis_kartlar.ciz(ekip, tutanak.aksiyonlar(ekip, pd.Timestamp.now(tz="Europe/Istanbul").normalize().tz_localize(None)))
 
 st.markdown("#### Odalar")
 
