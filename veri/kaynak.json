@@ -2,17 +2,17 @@
  "raporlar": {
   "pres_rapor_ozet": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797512658,
+   "degisme": 1797583564,
    "kayit": 24
   },
   "pres_rapor_gunluk": {
    "kaynak": "2026 PRES ÜRETİM RAPORU.REV..xlsx",
-   "degisme": 1797512658,
-   "kayit": 218
+   "degisme": 1797583564,
+   "kayit": 219
   },
   "fire": {
    "kaynak": "Toplam Fire Listesi 2026_rev..xlsx",
-   "degisme": 1797514841,
+   "degisme": 1797583546,
    "kayit": 214
   },
   "uretim_aylik": {
@@ -77,14 +77,14 @@
   },
   "yeni_kalip": {
    "kaynak": "YENİ KALIP RAPORU.xlsx",
-   "degisme": 1797493224,
+   "degisme": 1797519828,
    "kayit": 100
   },
   "billet": {
    "kaynak": "BİLLET TABLOSU.xlsx",
-   "degisme": 1797339463,
-   "kayit": 549
+   "degisme": 1797514016,
+   "kayit": 545
   }
  },
- "olusturma": "2026-12-17T18:45:10"
+ "olusturma": "2026-12-18T12:00:08"
 }
